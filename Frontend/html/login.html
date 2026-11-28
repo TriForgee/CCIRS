@@ -4,8 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>Create Account | CCIRS</title>
-    <meta name="description" content="Create a CCIRS student account to report and track campus issues.">
+    <title>Student Login | CCIRS</title>
+    <meta name="description" content="Log in to your CCIRS student account to submit and track campus complaints.">
     <meta name="author" content="Team TriForge">
     <meta name="color-scheme" content="light dark">
     <meta name="theme-color" content="#174b3a" media="(prefers-color-scheme: light)">
@@ -18,18 +18,18 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="../css/style.css">
 
-    <script src="script.js" defer></script>
-    <script src="app.js" defer></script>
+    <script src="../js/script.js" defer></script>
+    <script src="../js/app.js" defer></script>
   </head>
 
-<body data-page="register">
+<body data-page="login">
   <a href="#main" class="skip-link">Skip to main content</a>
 
   <header class="site-header">
     <nav class="navbar container" aria-label="Main navigation">
-      <a href="index.html" class="logo" aria-label="TriForge CCIRS home">
+      <a href="../index.html" class="logo" aria-label="TriForge CCIRS home">
         <span class="logo-mark" aria-hidden="true">C</span>
         <span class="logo-text">CC<span>IRS</span></span>
       </a>
@@ -43,10 +43,10 @@
 
       <div class="nav-menu" id="nav-menu">
         <ul class="nav-links">
-          <li><a href="index.html">Home</a></li>
-          <li><a href="index.html#features">Features</a></li>
-          <li><a href="index.html#how-it-works">How It Works</a></li>
-          <li><a href="index.html#about">About</a></li>
+          <li><a href="../index.html">Home</a></li>
+          <li><a href="../index.html#features">Features</a></li>
+          <li><a href="../index.html#how-it-works">How It Works</a></li>
+          <li><a href="../index.html#about">About</a></li>
         </ul>
         <div class="nav-actions">
           <a href="login.html" class="btn btn-ghost">Login</a>
@@ -59,25 +59,12 @@
   <main id="main" class="auth-main">
     <div class="container">
       <div class="form-card">
-        <h1>Create your account</h1>
-        <p class="muted">For students. All fields are required.</p>
+        <h1>Student login</h1>
+        <p class="muted">Log in to submit and track your complaints.</p>
 
         <div id="form-alert" class="alert" role="alert" hidden></div>
 
-        <form id="register-form" novalidate>
-          <div class="field">
-            <label for="name">Full name</label>
-            <input id="name" name="name" type="text" autocomplete="name" required
-              minlength="3" maxlength="60" aria-describedby="name-error">
-            <p class="field-error" id="name-error" hidden></p>
-          </div>
-          <div class="field">
-            <label for="student-id">Student ID</label>
-            <input id="student-id" name="student-id" type="text" autocomplete="off" required
-              minlength="3" maxlength="20" aria-describedby="student-id-hint student-id-error">
-            <p class="field-hint" id="student-id-hint">Letters, numbers and dashes only.</p>
-            <p class="field-error" id="student-id-error" hidden></p>
-          </div>
+        <form id="login-form" data-role="student" novalidate>
           <div class="field">
             <label for="email">Email</label>
             <input id="email" name="email" type="email" autocomplete="email" required
@@ -87,28 +74,20 @@
           <div class="field">
             <label for="password">Password</label>
             <div class="input-row">
-              <input id="password" name="password" type="password" autocomplete="new-password" required
-                minlength="8" maxlength="15" aria-describedby="password-hint password-error">
+              <input id="password" name="password" type="password" autocomplete="current-password" required
+                minlength="8" maxlength="15" aria-describedby="password-error">
               <button class="btn btn-secondary btn-toggle" type="button"
                 data-toggle-password="password" aria-controls="password">Show</button>
             </div>
-            <p class="field-hint" id="password-hint">At least 8 characters, with a letter and a number.</p>
             <p class="field-error" id="password-error" hidden></p>
           </div>
-          <div class="field">
-            <label for="confirm-password">Confirm password</label>
-            <div class="input-row">
-              <input id="confirm-password" name="confirm-password" type="password" autocomplete="new-password" required
-                minlength="8" maxlength="15" aria-describedby="confirm-password-error">
-              <button class="btn btn-secondary btn-toggle" type="button"
-                data-toggle-password="confirm-password" aria-controls="confirm-password">Show</button>
-            </div>
-            <p class="field-error" id="confirm-password-error" hidden></p>
-          </div>
-          <button class="btn btn-primary btn-lg btn-block" id="submit-btn" type="submit">Create account</button>
+          <button class="btn btn-primary btn-lg btn-block" id="submit-btn" type="submit">Log in</button>
         </form>
 
-        <p class="form-links">Already registered? <a href="login.html">Log in</a></p>
+        <p class="form-links">
+          New here? <a href="register.html">Create an account</a><br>
+          Staff? <a href="admin-login.html">Admin login</a>
+        </p>
       </div>
     </div>
   </main>

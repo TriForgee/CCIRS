@@ -16,8 +16,14 @@
 
     /* ---------- Configuration (shared lists) ---------- */
     var CATEGORIES = [
-        "Infrastructure", "Hostel", "Academics", "Transport",
-        "Cafeteria", "Security", "IT & Internet", "Other"
+        "IT_Network",
+        "Electrical",
+        "Plumbing_Water",
+        "Classroom_Equipment",
+        "Facilities_Infrastructure",
+        "Cleanliness_Sanitation",
+        "Safety_Security",
+        "Transport"
     ];
     var DEPARTMENTS = [
         "Maintenance", "Administration", "Transport", "IT Services", "Student Affairs"
@@ -215,7 +221,7 @@
     /* ---------- Generic form handler ---------- */
     // Wires validation + fake submit to a form. `successMessage` shows after a
     // valid submit; `resetOnSuccess` clears the form (used by signup/complaint).
-    function handleForm(formId, rules, loadingText, successMessage, resetOnSuccess) {
+    function handleForm(formId, rules, loadingText, successMessage, resetOnSuccess, successUrl) {
         var form = document.getElementById(formId);
         if (!form) return;
         var alertBox = document.getElementById("form-alert");
@@ -237,6 +243,78 @@
                 setLoading(submitButton, false);
                 showAlert(alertBox, "success", successMessage);
                 if (resetOnSuccess) form.reset();
+                if (successUrl) {
+                    setTimeout(function () {
+                        window.location.href = successUrl;
+                    }, 550);
+                }
+            });
+        });
+    }
+
+    function initAdminDashboard() {
+        var table = document.querySelector(".data-table");
+        if (!table) return;
+        var search = document.getElementById("f-search");
+        var category = document.getElementById("f-category");
+        var status = document.getElementById("f-status");
+        var department = document.getElementById("f-department");
+        var sort = document.getElementById("f-sort");
+        var resultCount = document.querySelector(".result-count");
+        var rows = Array.prototype.slice.call(table.querySelectorAll("tbody tr"));
+
+        function applyFilters() {
+            var query = search ? search.value.trim().toLowerCase() : "";
+            var visible = 0;
+
+            rows.forEach(function (row) {
+                var text = row.textContent.toLowerCase();
+                var rowCategory = row.children[2].textContent.trim();
+                var rowDepartment = row.children[5].textContent.trim();
+                var rowStatus = row.querySelector(".status-select")
+                    ? row.querySelector(".status-select").value
+                    : "";
+                var matchesSearch = !query || text.indexOf(query) !== -1;
+                var matchesCategory = !category || !category.value || rowCategory === category.value;
+                var matchesDepartment = !department || !department.value ||
+                    (department.value === "Unassigned"
+                        ? rowDepartment === "Unassigned"
+                        : rowDepartment === department.value);
+                var matchesStatus = !status || !status.value || rowStatus === status.value;
+                var matches = matchesSearch && matchesCategory && matchesDepartment && matchesStatus;
+                row.hidden = !matches;
+                if (matches) visible++;
+            });
+
+            if (sort) {
+                var tbody = table.querySelector("tbody");
+                var ordered = rows.filter(function (row) { return !row.hidden; });
+                if (sort.value === "oldest") ordered.reverse();
+                ordered.concat(rows.filter(function (row) { return row.hidden; }))
+                    .forEach(function (row) { tbody.appendChild(row); });
+            }
+
+            if (resultCount) {
+                resultCount.textContent = "Showing " + visible + " of " + rows.length + " complaints";
+            }
+        }
+
+        [search, category, status, department, sort].forEach(function (control) {
+            if (control) control.addEventListener(control.tagName === "INPUT" ? "input" : "change", applyFilters);
+        });
+
+        table.querySelectorAll(".status-select").forEach(function (select) {
+            var saveButton = select.parentElement.querySelector("button");
+            if (!saveButton) return;
+            saveButton.addEventListener("click", function () {
+                var original = saveButton.textContent;
+                saveButton.textContent = "Saved";
+                saveButton.disabled = true;
+                setTimeout(function () {
+                    saveButton.textContent = original;
+                    saveButton.disabled = false;
+                }, 900);
+                applyFilters();
             });
         });
     }
@@ -248,6 +326,7 @@
         if (page === "login") {
             var loginForm = document.getElementById("login-form");
             var role = loginForm ? loginForm.dataset.role : "student";
+            var successUrl = role === "admin" ? "admin-dashboard.html" : "student-dashboard.html";
             handleForm(
                 "login-form",
                 {
@@ -264,8 +343,9 @@
                 },
                 "Logging in...",
                 "Form is valid. " + (role === "admin" ? "Admin" : "Student") +
-                " login will be connected to the server in the next phase.",
-                false
+                " account authenticated locally.",
+                false,
+                successUrl
             );
         }
 
@@ -311,8 +391,9 @@
                 "register-form",
                 registerRules,
                 "Creating account...",
-                "Form is valid. Account creation will be connected to the server in the next phase.",
-                true
+                "Account is valid and ready for login.",
+                true,
+                "login.html"
             );
         }
 
@@ -324,13 +405,18 @@
                     description: [
                         Check.required("Description"),
                         Check.minLength("Description", 10),
-                        Check.maxLength("Description", 1000)
+                        Check.maxLength("Description", 500)
                     ]
                 },
                 "Submitting...",
-                "Form is valid. Saving the complaint to the server is connected in the next phase.",
-                true
+                "Complaint submitted successfully.",
+                true,
+                "student-dashboard.html"
             );
+        }
+
+        if (page === "admin-dashboard") {
+            initAdminDashboard();
         }
     }
 

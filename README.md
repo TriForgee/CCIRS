@@ -47,6 +47,31 @@ The system aims to provide a simple, organized, and secure way to submit, track,
 
 The project is currently under development. Features, security controls, testing, and documentation will be added progressively.
 
+## Frontend Structure
+
+```text
+Frontend/
+|-- index.html
+|-- html/
+|   |-- login.html
+|   |-- register.html
+|   |-- admin-login.html
+|   |-- student-dashboard.html
+|   |-- complaint.html
+|   `-- admin-dashboard.html
+|-- css/
+|   `-- style.css
+|-- js/
+|   |-- script.js
+|   `-- app.js
+`-- .vscode/
+```
+
+The HTML pages share `css/style.css` for the design system and `js/script.js` for navigation.
+`js/app.js` provides shared form validation, password controls, character counters, sample
+dashboard filters, and page-level interactions. Open `Frontend/index.html` directly or serve
+the `Frontend/` directory with any static HTTP server.
+
 ## Security
 
 Security is an important part of CCIRS. The project will include security practices such as:

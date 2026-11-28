@@ -4,8 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>Student Login | CCIRS</title>
-    <meta name="description" content="Log in to your CCIRS student account to submit and track campus complaints.">
+    <title>Admin Login | CCIRS</title>
+    <meta name="description" content="CCIRS staff login for managing and resolving campus complaints.">
     <meta name="author" content="Team TriForge">
     <meta name="color-scheme" content="light dark">
     <meta name="theme-color" content="#174b3a" media="(prefers-color-scheme: light)">
@@ -18,10 +18,10 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="../css/style.css">
 
-    <script src="script.js" defer></script>
-    <script src="app.js" defer></script>
+    <script src="../js/script.js" defer></script>
+    <script src="../js/app.js" defer></script>
   </head>
 
 <body data-page="login">
@@ -29,7 +29,7 @@
 
   <header class="site-header">
     <nav class="navbar container" aria-label="Main navigation">
-      <a href="index.html" class="logo" aria-label="TriForge CCIRS home">
+      <a href="../index.html" class="logo" aria-label="TriForge CCIRS home">
         <span class="logo-mark" aria-hidden="true">C</span>
         <span class="logo-text">CC<span>IRS</span></span>
       </a>
@@ -43,10 +43,10 @@
 
       <div class="nav-menu" id="nav-menu">
         <ul class="nav-links">
-          <li><a href="index.html">Home</a></li>
-          <li><a href="index.html#features">Features</a></li>
-          <li><a href="index.html#how-it-works">How It Works</a></li>
-          <li><a href="index.html#about">About</a></li>
+          <li><a href="../index.html">Home</a></li>
+          <li><a href="../index.html#features">Features</a></li>
+          <li><a href="../index.html#how-it-works">How It Works</a></li>
+          <li><a href="../index.html#about">About</a></li>
         </ul>
         <div class="nav-actions">
           <a href="login.html" class="btn btn-ghost">Login</a>
@@ -59,12 +59,12 @@
   <main id="main" class="auth-main">
     <div class="container">
       <div class="form-card">
-        <h1>Student login</h1>
-        <p class="muted">Log in to submit and track your complaints.</p>
+        <h1>Admin login</h1>
+        <p class="muted">For campus staff. Admin accounts are created by the system team; there is no public sign-up.</p>
 
         <div id="form-alert" class="alert" role="alert" hidden></div>
 
-        <form id="login-form" data-role="student" novalidate>
+        <form id="login-form" data-role="admin" novalidate>
           <div class="field">
             <label for="email">Email</label>
             <input id="email" name="email" type="email" autocomplete="email" required
@@ -84,10 +84,7 @@
           <button class="btn btn-primary btn-lg btn-block" id="submit-btn" type="submit">Log in</button>
         </form>
 
-        <p class="form-links">
-          New here? <a href="register.html">Create an account</a><br>
-          Staff? <a href="admin-login.html">Admin login</a>
-        </p>
+        <p class="form-links">Not an admin? <a href="login.html">Student login</a></p>
       </div>
     </div>
   </main>

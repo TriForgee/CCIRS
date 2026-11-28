@@ -18,10 +18,10 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="../css/style.css">
 
-    <script src="script.js" defer></script>
-    <script src="app.js" defer></script>
+    <script src="../js/script.js" defer></script>
+    <script src="../js/app.js" defer></script>
   </head>
 
 <body data-page="complaint">
@@ -29,7 +29,7 @@
 
   <header class="site-header">
     <nav class="navbar container" aria-label="Main navigation">
-      <a href="index.html" class="logo" aria-label="TriForge CCIRS home">
+      <a href="../index.html" class="logo" aria-label="TriForge CCIRS home">
         <span class="logo-mark" aria-hidden="true">C</span>
         <span class="logo-text">CC<span>IRS</span></span>
       </a>
@@ -47,7 +47,7 @@
           <li><a href="complaint.html" aria-current="page">New Complaint</a></li>
         </ul>
         <div class="nav-actions">
-          <a href="index.html" class="btn btn-ghost">Log out</a>
+          <a href="../index.html" class="btn btn-ghost">Log out</a>
         </div>
       </div>
     </nav>
@@ -72,10 +72,10 @@
 
           <div class="field">
             <label for="description">Describe the problem</label>
-            <textarea id="description" name="description" required minlength="10" maxlength="1000"
+            <textarea id="description" name="description" required minlength="10" maxlength="500"
               data-counter="description-count"
               aria-describedby="description-hint description-count description-error"></textarea>
-            <p class="field-hint" id="description-hint">Say what is wrong and where. Between 10 and 1000 characters.</p>
+            <p class="field-hint" id="description-hint">Say what is wrong and where. Between 10 and 500 characters.</p>
             <p class="counter" id="description-count"></p>
             <p class="field-error" id="description-error" hidden></p>
           </div>
