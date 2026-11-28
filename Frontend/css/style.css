@@ -1252,7 +1252,10 @@ svg {
         display: flex;
         justify-content: space-between;
         gap: var(--spacing-large);
-        text-align: right;
+        text-align: left;
+    }
+    .data-table td {
+    overflow-wrap: anywhere;
     }
     .data-table [data-label]::before {
         content: attr(data-label);
@@ -1261,6 +1264,12 @@ svg {
         color: var(--color-text-muted);
         text-align: left;
     }
+    .data-table td[data-label="Status"] .cell-actions {
+        flex: 1;
+        min-width: 0;
+        justify-content: flex-end;
+    }
+
 }
 
 /* Tablet and up */
