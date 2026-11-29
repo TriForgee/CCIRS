@@ -1,0 +1,8 @@
+fastapi>=0.115
+uvicorn[standard]>=0.34
+pwdlib[argon2]>=0.2
+PyJWT>=2.10
+email-validator>=2.2
+httpx>=0.28
+python-dotenv>=1.0
+pytest>=8.3

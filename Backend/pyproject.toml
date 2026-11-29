@@ -1,0 +1,19 @@
+[project]
+name = "ccirs-backend"
+version = "1.0.0"
+description = "CCIRS FastAPI backend"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.34",
+    "pwdlib[argon2]>=0.2",
+    "PyJWT>=2.10",
+    "email-validator>=2.2",
+    "httpx>=0.28",
+    "python-dotenv>=1.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+]
