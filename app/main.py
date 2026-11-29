@@ -1,11 +1,13 @@
 
 import sqlite3
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
 from app.schemas import ComplaintCreate, UserRegister, UserLogin
 from app.database import (
+    create_tables,
     create_user,
     get_user_by_email,
     add_complaint,
@@ -14,14 +16,27 @@ from app.database import (
 from app.security import hash_password, verify_password
 from app.auth import create_access_token, decode_access_token
 
-app = FastAPI()
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    create_tables()
+    yield
 
-security = HTTPBearer()
+
+app = FastAPI(lifespan=lifespan)
+
+security = HTTPBearer(auto_error=False)
 
 
 def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security)
 ):
+    if credentials is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Authentication required",
+            headers={"WWW-Authenticate": "Bearer"}
+        )
+
     token = credentials.credentials
 
     try:
@@ -38,7 +53,8 @@ def get_current_user(
     except Exception:
         raise HTTPException(
             status_code=401,
-            detail="Invalid or expired token"
+            detail="Invalid or expired token",
+            headers={"WWW-Authenticate": "Bearer"}
         )
 
 
@@ -52,6 +68,12 @@ def create_complaint(
     complaint: ComplaintCreate,
     current_user: dict = Depends(get_current_user)
 ):
+    if current_user["role"] != "student":
+        raise HTTPException(
+            status_code=403,
+            detail="Only students can create complaints"
+        )
+
     try:
         complaint_id = add_complaint(
             current_user["id"],
