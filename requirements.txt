@@ -1,9 +1,0 @@
-fastapi
-uvicorn[standard]
-pandas
-pwdlib[argon2]
-PyJWT
-email-validator
-matplotlib
-scikit-learn
-pytest

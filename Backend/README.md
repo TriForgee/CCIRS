@@ -1,6 +1,65 @@
 # CCIRS
 Campus complaint and issue reporting system
 
+## Prerequisites
+
+- Windows, Linux, or macOS
+- Python 3.11-3.13
+- `uv` package manager
+
+Install uv:
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+
+If `uv` is still not recognized in an already-open PowerShell or VS Code terminal,
+refresh that terminal's PATH (or close and reopen the terminal):
+
+```powershell
+$env:Path = "$env:USERPROFILE\.local\bin;$env:Path"
+uv --version
+```
+
+## Setup
+
+From the `Backend` directory:
+
+```powershell
+uv sync
+Copy-Item .env.example .env
+```
+
+Edit `.env` and replace `CCIRS_SECRET_KEY` with a secret value. The `.env` file is ignored by Git and must not contain real credentials in version control.
+
+## Run
+
+The FastAPI application serves both the API and the HTML frontend:
+
+```powershell
+cd Backend
+uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+```
+
+Open:
+
+- Frontend: http://localhost:8000/
+- API docs: http://localhost:8000/docs
+- Health: http://localhost:8000/health
+
+To access from another device, use `http://<server-ip>:8000/` and include that origin in `CCIRS_CORS_ORIGINS` if frontend and API use separate origins.
+
+## Tests
+
+```powershell
+cd Backend
+uv run pytest
+```
+
+## Database
+
+SQLite is stored at `Backend/ccirs.db`. Tables are created automatically at startup. Existing database data is preserved.
+
 ## Project Description
 
 CCIRS (Campus Complaint & Issue Reporting System) is a web-based system designed to help students report campus-related complaints and issues and allow authorized administrators to manage and track those complaints.

@@ -1,6 +1,7 @@
 
 import sqlite3
 from pathlib import Path
+from datetime import datetime, timezone
 
 DATABASE_PATH = Path(__file__).resolve().parent.parent / "ccirs.db"
 
@@ -33,6 +34,17 @@ def create_tables():
             name TEXT UNIQUE NOT NULL
         )
     """)
+
+    cursor.executemany(
+        "INSERT OR IGNORE INTO Department (name) VALUES (?)",
+        [
+            ("Maintenance",),
+            ("Administration",),
+            ("Transport",),
+            ("IT Services",),
+            ("Student Affairs",),
+        ],
+    )
 
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS Category (
@@ -83,10 +95,16 @@ def add_complaint(student_id, category, description):
 
         cursor.execute(
             """
-            INSERT INTO Complaint (student_id, category, description)
-            VALUES (?, ?, ?)
+            INSERT INTO Complaint (student_id, category, description, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?)
             """,
-            (student_id, category, description)
+            (
+                student_id,
+                category,
+                description,
+                datetime.now(timezone.utc).isoformat(),
+                datetime.now(timezone.utc).isoformat(),
+            )
         )
 
         connection.commit()
@@ -183,5 +201,75 @@ def get_complaint_by_id(complaint_id):
 
         return cursor.fetchone()
 
+    finally:
+        connection.close()
+
+
+def list_complaints(student_id=None):
+    connection = get_connection()
+
+    try:
+        cursor = connection.cursor()
+        query = """
+            SELECT
+                Complaint.id,
+                Complaint.student_id,
+                User.student_id,
+                Complaint.category,
+                Complaint.description,
+                Complaint.created_at,
+                Department.name,
+                Complaint.status,
+                Complaint.updated_at
+            FROM Complaint
+            JOIN User ON User.id = Complaint.student_id
+            LEFT JOIN Department ON Department.id = Complaint.department
+        """
+        params = ()
+
+        if student_id is not None:
+            query += " WHERE Complaint.student_id = ?"
+            params = (student_id,)
+
+        query += " ORDER BY Complaint.id DESC"
+        cursor.execute(query, params)
+        return cursor.fetchall()
+    finally:
+        connection.close()
+
+
+def update_complaint(complaint_id, status=None, department=None):
+    connection = get_connection()
+
+    try:
+        cursor = connection.cursor()
+        updates = []
+        params = []
+
+        if status is not None:
+            updates.append("status = ?")
+            params.append(status)
+
+        if department is not None:
+            cursor.execute("SELECT id FROM Department WHERE name = ?", (department,))
+            department_row = cursor.fetchone()
+            if department_row is None:
+                return None
+            updates.append("department = ?")
+            params.append(department_row[0])
+
+        if not updates:
+            return False
+
+        updates.append("updated_at = ?")
+        params.append(datetime.now(timezone.utc).isoformat())
+        params.append(complaint_id)
+
+        cursor.execute(
+            f"UPDATE Complaint SET {', '.join(updates)} WHERE id = ?",
+            tuple(params),
+        )
+        connection.commit()
+        return cursor.rowcount > 0
     finally:
         connection.close()

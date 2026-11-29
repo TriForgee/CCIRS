@@ -25,3 +25,14 @@ class UserRegister(BaseModel):
 class UserLogin(BaseModel):
     email: EmailStr
     password: str
+
+
+class ComplaintStatusUpdate(BaseModel):
+    status: Literal["Pending", "In Progress", "Resolved"]
+    department: Literal[
+        "Maintenance",
+        "Administration",
+        "Transport",
+        "IT Services",
+        "Student Affairs",
+    ] | None = None
