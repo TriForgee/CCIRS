@@ -1,3 +1,6 @@
-
 fastapi
 uvicorn[standard]
+pandas
+pwdlib[argon2]
+pyJWT
+email-validator

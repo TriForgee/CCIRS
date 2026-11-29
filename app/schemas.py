@@ -1,5 +1,5 @@
 from typing import Literal
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, EmailStr
 
 Category = Literal[
     "IT_Network",
@@ -15,3 +15,13 @@ Category = Literal[
 class ComplaintCreate(BaseModel):
     description: str = Field(min_length=10, max_length=500)
     category: Category
+
+class UserRegister(BaseModel):
+    name: str = Field(min_length=2, max_length=100)
+    student_id: str = Field(min_length=1, max_length=50)
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+
+class UserLogin(BaseModel):
+    email: EmailStr
+    password: str

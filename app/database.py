@@ -6,7 +6,9 @@ DATABASE_PATH = Path(__file__).resolve().parent.parent / "ccirs.db"
 
 def get_connection():
     connection = sqlite3.connect(DATABASE_PATH)
+    connection.execute("PRAGMA foreign_keys = ON")
     return connection
+
 
 def create_tables():
     connection = get_connection()
@@ -56,7 +58,8 @@ def create_tables():
     connection.commit()
     connection.close()
 
-    def add_complaint(student_id, category, description):
+
+def add_complaint(student_id, category, description):
     connection = get_connection()
     cursor = connection.cursor()
 
@@ -70,3 +73,64 @@ def create_tables():
 
     connection.commit()
     connection.close()
+
+
+def create_user(name, student_id, email, hashed_password):
+    connection = get_connection()
+
+    try:
+        cursor = connection.cursor()
+
+        cursor.execute(
+            """
+            INSERT INTO User (name, student_id, email, hashed_password, role)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (name, student_id, email, hashed_password, "student")
+        )
+
+        connection.commit()
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        connection.close()
+
+def create_admin(name, email, hashed_password):
+    connection = get_connection()
+
+    try:
+        cursor = connection.cursor()
+
+        cursor.execute(
+            """
+            INSERT INTO User (name, email, hashed_password, role)
+            VALUES (?, ?, ?, ?)
+            """,
+            (name, email, hashed_password, "admin")
+        )
+
+        connection.commit()
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        connection.close()
+
+def get_user_by_email(email):
+    connection = get_connection()
+
+    try:
+        cursor = connection.cursor()
+        cursor.execute(
+            "SELECT * FROM User WHERE email = ?",
+            (email,)
+        )
+        return cursor.fetchone()
+
+    finally:
+        connection.close()
