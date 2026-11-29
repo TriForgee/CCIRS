@@ -1,3 +1,4 @@
+
 import sqlite3
 from pathlib import Path
 
@@ -39,6 +40,21 @@ def create_tables():
         )
     """)
 
+    # Initialize the allowed complaint categories
+    cursor.executemany(
+        "INSERT OR IGNORE INTO Category (name) VALUES (?)",
+        [
+            ("IT_Network",),
+            ("Electrical",),
+            ("Plumbing_Water",),
+            ("Classroom_Equipment",),
+            ("Facilities_Infrastructure",),
+            ("Cleanliness_Sanitation",),
+            ("Safety_Security",),
+            ("Transport",)
+        ]
+    )
+
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS Complaint (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -61,18 +77,27 @@ def create_tables():
 
 def add_complaint(student_id, category, description):
     connection = get_connection()
-    cursor = connection.cursor()
 
-    cursor.execute(
-        """
-        INSERT INTO Complaint (student_id, category, description)
-        VALUES (?, ?, ?)
-        """,
-        (student_id, category, description)
-    )
+    try:
+        cursor = connection.cursor()
 
-    connection.commit()
-    connection.close()
+        cursor.execute(
+            """
+            INSERT INTO Complaint (student_id, category, description)
+            VALUES (?, ?, ?)
+            """,
+            (student_id, category, description)
+        )
+
+        connection.commit()
+        return cursor.lastrowid
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        connection.close()
 
 
 def create_user(name, student_id, email, hashed_password):
@@ -98,6 +123,7 @@ def create_user(name, student_id, email, hashed_password):
     finally:
         connection.close()
 
+
 def create_admin(name, email, hashed_password):
     connection = get_connection()
 
@@ -121,15 +147,40 @@ def create_admin(name, email, hashed_password):
     finally:
         connection.close()
 
+
 def get_user_by_email(email):
     connection = get_connection()
 
     try:
         cursor = connection.cursor()
+
         cursor.execute(
             "SELECT * FROM User WHERE email = ?",
             (email,)
         )
+
+        return cursor.fetchone()
+
+    finally:
+        connection.close()
+
+
+def get_complaint_by_id(complaint_id):
+    connection = get_connection()
+
+    try:
+        cursor = connection.cursor()
+
+        cursor.execute(
+            """
+            SELECT id, student_id, category, description,
+                   department, status, created_at, updated_at
+            FROM Complaint
+            WHERE id = ?
+            """,
+            (complaint_id,)
+        )
+
         return cursor.fetchone()
 
     finally:

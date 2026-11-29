@@ -1,23 +1,78 @@
+
 import sqlite3
-from fastapi import FastAPI, HTTPException
+
+from fastapi import FastAPI, HTTPException, Depends
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+
 from app.schemas import ComplaintCreate, UserRegister, UserLogin
-from app.database import create_user
+from app.database import (
+    create_user,
+    get_user_by_email,
+    add_complaint,
+    get_complaint_by_id
+)
 from app.security import hash_password, verify_password
-from app.auth import create_access_token
-from app.database import get_user_by_email
+from app.auth import create_access_token, decode_access_token
 
 app = FastAPI()
+
+security = HTTPBearer()
+
+
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials = Depends(security)
+):
+    token = credentials.credentials
+
+    try:
+        payload = decode_access_token(token)
+
+        user_id = int(payload["sub"])
+        role = payload["role"]
+
+        return {
+            "id": user_id,
+            "role": role
+        }
+
+    except Exception:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or expired token"
+        )
+
 
 @app.get("/health")
 def health_check():
     return {"status": "healthy"}
 
+
 @app.post("/complaints")
-def create_complaint(complaint: ComplaintCreate):
-    # Here you would typically save the complaint to a database
-    return {"message": "Complaint created successfully",
-            "complaint": complaint
-            }
+def create_complaint(
+    complaint: ComplaintCreate,
+    current_user: dict = Depends(get_current_user)
+):
+    try:
+        complaint_id = add_complaint(
+            current_user["id"],
+            complaint.category,
+            complaint.description
+        )
+
+    except sqlite3.IntegrityError:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid complaint data"
+        )
+
+    return {
+        "message": "Complaint created successfully",
+        "complaint_id": complaint_id,
+        "category": complaint.category,
+        "description": complaint.description,
+        "status": "Pending"
+    }
+
 
 @app.post("/auth/register")
 def register_user(user: UserRegister):
@@ -30,6 +85,7 @@ def register_user(user: UserRegister):
             user.email,
             hashed_password
         )
+
     except sqlite3.IntegrityError:
         raise HTTPException(
             status_code=409,
@@ -37,6 +93,7 @@ def register_user(user: UserRegister):
         )
 
     return {"message": "Student registered successfully"}
+
 
 @app.post("/auth/login")
 def login_user(user: UserLogin):
@@ -62,4 +119,36 @@ def login_user(user: UserLogin):
     return {
         "access_token": access_token,
         "token_type": "bearer"
+    }
+
+
+@app.get("/complaints/{complaint_id}")
+def get_complaint(
+    complaint_id: int,
+    current_user: dict = Depends(get_current_user)
+):
+    complaint = get_complaint_by_id(complaint_id)
+
+    if complaint is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Complaint not found"
+        )
+
+    if (
+        complaint[1] != current_user["id"]
+        and current_user["role"] != "admin"
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="You are not allowed to access this complaint"
+        )
+
+    return {
+        "id": complaint[0],
+        "student_id": complaint[1],
+        "category": complaint[2],
+        "description": complaint[3],
+        "department": complaint[4],
+        "status": complaint[5]
     }
