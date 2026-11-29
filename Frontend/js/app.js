@@ -35,7 +35,20 @@
   var STATUSES = ["Pending", "In Progress", "Resolved"];
 
   /* ---------- API Config ---------- */
-  var API_BASE = window.location.origin;
+  var API_BASE =
+    window.CCIRS_API_BASE_URL ||
+    (function () {
+      var hostname = window.location.hostname;
+
+      if (
+        (hostname === "localhost" || hostname === "127.0.0.1") &&
+        window.location.port !== "8000"
+      ) {
+        return window.location.protocol + "//" + hostname + ":8000";
+      }
+
+      return window.location.origin;
+    })();
 
   function getToken() {
     return localStorage.getItem("ccirs_token");

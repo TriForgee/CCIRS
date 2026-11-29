@@ -10,6 +10,24 @@ def test_health_check():
     assert health_check() == {"status": "healthy"}
 
 
+def test_local_frontend_dev_server_is_allowed_by_cors():
+    with TestClient(app) as client:
+        response = client.options(
+            "/auth/register",
+            headers={
+                "Origin": "http://localhost:5500",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "content-type",
+            },
+        )
+
+    assert response.status_code == 200
+    assert (
+        response.headers["access-control-allow-origin"]
+        == "http://localhost:5500"
+    )
+
+
 @pytest.fixture
 def isolated_database(tmp_path, monkeypatch):
     database_path = tmp_path / "test.db"

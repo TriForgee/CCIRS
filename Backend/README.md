@@ -47,6 +47,8 @@ Open:
 - API docs: http://localhost:8000/docs
 - Health: http://localhost:8000/health
 
+If you serve the frontend separately with VS Code Live Server, keep the backend running on port 8000. Localhost and 127.0.0.1 frontend origins are supported.
+
 To access from another device, use `http://<server-ip>:8000/` and include that origin in `CCIRS_CORS_ORIGINS` if frontend and API use separate origins.
 
 ## Tests
