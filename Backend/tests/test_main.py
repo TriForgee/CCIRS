@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 
 import app.database as database
 from app.main import app, health_check
-from app.security import hash_password
+from app.core.security import hash_password
 
 
 def test_health_check():

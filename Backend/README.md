@@ -62,6 +62,71 @@ uv run pytest
 
 SQLite is stored at `Backend/ccirs.db`. Tables are created automatically at startup. Existing database data is preserved.
 
+## Backend structure
+
+```text
+Backend/
+|-- app/
+|   |-- core/
+|   |   |-- __init__.py
+|   |   |-- auth.py
+|   |   |-- config.py
+|   |   `-- security.py
+|   |-- __init__.py
+|   |-- database.py
+|   |-- main.py
+|   `-- schemas.py
+|-- data/
+|   |-- cleaned_complaints.csv
+|   `-- complaints.csv
+|-- tests/
+|   |-- test_auth.py
+|   |-- test_main.py
+|   |-- test_schema.py
+|   `-- test_security.py
+|-- clean_data.py
+|-- create_admin.py
+|-- inspect_data.py
+|-- prepare_data.py
+|-- visualize_data.py
+|-- .env.example
+|-- .gitignore
+|-- pyproject.toml
+|-- requirements.txt
+`-- uv.lock
+```
+
+### Core files
+
+- `app/core/__init__.py` marks `core` as a Python package for shared application-level utilities.
+- `app/core/config.py` loads `.env` values and provides the JWT secret, token lifetime, signing algorithm, and allowed CORS origins.
+- `app/core/auth.py` creates and validates JWT access tokens using the shared settings.
+- `app/core/security.py` hashes passwords and verifies submitted passwords.
+
+### Application files
+
+- `app/__init__.py` marks the main application directory as a Python package.
+- `app/main.py` creates the FastAPI application, configures CORS and startup, and defines health, authentication, and complaint API endpoints. It also serves the `Frontend/` directory when available.
+- `app/database.py` creates and accesses the SQLite tables for users, departments, categories, and complaints.
+- `app/schemas.py` defines and validates the data accepted by API endpoints with Pydantic.
+- `create_admin.py` interactively creates an administrator account and stores only its password hash.
+
+### Supporting files
+
+- `tests/test_main.py` checks the health endpoint, CORS, registration/login, complaint access, and administrator updates.
+- `tests/test_auth.py` and `tests/test_security.py` are small manual examples for token and password helper use.
+- `tests/test_schema.py` demonstrates valid and invalid complaint input validation.
+- `clean_data.py` removes blank/duplicate complaint rows and writes `data/cleaned_complaints.csv`.
+- `inspect_data.py` prints a quick summary of the raw complaint dataset.
+- `prepare_data.py` splits the cleaned data into training and testing sets for model work.
+- `visualize_data.py` plots complaint counts by category.
+- `data/complaints.csv` is the input complaint dataset; `data/cleaned_complaints.csv` is its cleaned output.
+- `.env.example` lists supported local environment variables; copy it to `.env` and set a private JWT secret.
+- `.gitignore` excludes local secrets, generated database files, and Python/build artifacts from Git.
+- `pyproject.toml` defines package metadata, runtime dependencies, and development dependencies for `uv`.
+- `requirements.txt` lists Python packages for pip-based setup.
+- `uv.lock` pins the resolved dependency versions used by `uv sync`.
+
 ## Project Description
 
 CCIRS (Campus Complaint & Issue Reporting System) is a web-based system designed to help students report campus-related complaints and issues and allow authorized administrators to manage and track those complaints.

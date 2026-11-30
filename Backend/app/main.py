@@ -1,5 +1,4 @@
 
-import os
 import sqlite3
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -24,8 +23,9 @@ from app.database import (
     list_complaints,
     update_complaint,
 )
-from app.security import hash_password, verify_password
-from app.auth import create_access_token, decode_access_token
+from app.core.auth import create_access_token, decode_access_token
+from app.core.config import CORS_ORIGINS
+from app.core.security import hash_password, verify_password
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
@@ -39,18 +39,9 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-cors_origins = [
-    origin.strip()
-    for origin in os.getenv(
-        "CCIRS_CORS_ORIGINS",
-        "http://localhost:8000,http://127.0.0.1:8000",
-    ).split(",")
-    if origin.strip()
-]
-
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=cors_origins,
+    allow_origins=CORS_ORIGINS,
     allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
     allow_credentials=True,
     allow_methods=["*"],

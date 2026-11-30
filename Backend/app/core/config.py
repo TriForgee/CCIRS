@@ -1,0 +1,20 @@
+import os
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+SECRET_KEY = os.getenv(
+    "CCIRS_SECRET_KEY",
+    "development-only-secret-key-change-before-production-ccirs-2026",
+)
+ALGORITHM = "HS256"
+ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("CCIRS_ACCESS_TOKEN_MINUTES", "30"))
+CORS_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv(
+        "CCIRS_CORS_ORIGINS",
+        "http://localhost:8000,http://127.0.0.1:8000",
+    ).split(",")
+    if origin.strip()
+]
