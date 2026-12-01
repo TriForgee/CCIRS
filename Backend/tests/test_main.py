@@ -5,6 +5,7 @@ import app.core.database as database
 from app import main as main_module
 from app.main import app, health_check
 from app.core.security import hash_password
+from app.core.auth import create_access_token
 
 
 def test_health_check():
@@ -166,3 +167,89 @@ def test_admin_can_list_and_update_complaints(isolated_database):
         )
         assert updated.status_code == 200
         assert updated.json()["status"] == "Resolved"
+
+
+def test_admin_partial_updates_preserve_existing_values(isolated_database):
+    database.create_admin(
+        "Test Admin",
+        "admin-partial@example.com",
+        hash_password("AdminPassword123"),
+    )
+
+    with TestClient(app) as client:
+        admin_login = client.post(
+            "/auth/login",
+            json={
+                "email": "admin-partial@example.com",
+                "password": "AdminPassword123",
+            },
+        )
+        admin_token = admin_login.json()["access_token"]
+
+        client.post(
+            "/auth/register",
+            json={
+                "name": "Partial Update Student",
+                "student_id": "PARTIAL-001",
+                "email": "partial@example.com",
+                "password": "Password123",
+            },
+        )
+        student_login = client.post(
+            "/auth/login",
+            json={
+                "email": "PARTIAL@EXAMPLE.COM",
+                "password": "Password123",
+            },
+        )
+        student_token = student_login.json()["access_token"]
+        created = client.post(
+            "/complaints",
+            headers={"Authorization": f"Bearer {student_token}"},
+            json={
+                "category": "Electrical",
+                "description": "The light outside is broken.",
+            },
+        )
+        complaint_id = created.json()["complaint_id"]
+
+        department_update = client.patch(
+            f"/complaints/{complaint_id}",
+            headers={"Authorization": f"Bearer {admin_token}"},
+            json={"department": "Maintenance"},
+        )
+        assert department_update.status_code == 200
+        assert department_update.json()["status"] == "Pending"
+        assert department_update.json()["department"] == "Maintenance"
+
+        status_update = client.patch(
+            f"/complaints/{complaint_id}",
+            headers={"Authorization": f"Bearer {admin_token}"},
+            json={"status": "Resolved"},
+        )
+        assert status_update.status_code == 200
+        assert status_update.json()["status"] == "Resolved"
+        assert status_update.json()["department"] == "Maintenance"
+
+
+def test_token_for_nonexistent_or_wrong_role_user_is_rejected(isolated_database):
+    with TestClient(app) as client:
+        nonexistent = create_access_token({"sub": "999999", "role": "student"})
+        response = client.get(
+            "/complaints",
+            headers={"Authorization": f"Bearer {nonexistent}"},
+        )
+        assert response.status_code == 401
+
+        database.create_admin(
+            "Role Check Admin",
+            "role-check@example.com",
+            hash_password("AdminPassword123"),
+        )
+        admin_row = database.get_user_by_email("role-check@example.com")
+        wrong_role = create_access_token({"sub": str(admin_row[0]), "role": "student"})
+        response = client.get(
+            "/complaints",
+            headers={"Authorization": f"Bearer {wrong_role}"},
+        )
+        assert response.status_code == 401

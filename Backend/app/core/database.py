@@ -119,6 +119,9 @@ def add_complaint(student_id, category, description):
 
 
 def create_user(name, student_id, email, hashed_password):
+    name = name.strip()
+    student_id = student_id.strip()
+    email = email.strip().lower()
     connection = get_connection()
 
     try:
@@ -143,6 +146,8 @@ def create_user(name, student_id, email, hashed_password):
 
 
 def create_admin(name, email, hashed_password):
+    name = name.strip()
+    email = email.strip().lower()
     connection = get_connection()
 
     try:
@@ -167,13 +172,14 @@ def create_admin(name, email, hashed_password):
 
 
 def get_user_by_email(email):
+    email = email.strip().lower()
     connection = get_connection()
 
     try:
         cursor = connection.cursor()
 
         cursor.execute(
-            "SELECT * FROM User WHERE email = ?",
+            "SELECT * FROM User WHERE LOWER(email) = ?",
             (email,)
         )
 
@@ -183,20 +189,31 @@ def get_user_by_email(email):
         connection.close()
 
 
+def get_user_by_id(user_id):
+    connection = get_connection()
+
+    try:
+        cursor = connection.cursor()
+        cursor.execute("SELECT * FROM User WHERE id = ?", (user_id,))
+        return cursor.fetchone()
+    finally:
+        connection.close()
+
+
 def get_complaint_by_id(complaint_id):
     connection = get_connection()
 
     try:
         cursor = connection.cursor()
-
         cursor.execute(
             """
             SELECT Complaint.id, Complaint.student_id, Complaint.category,
-                   Complaint.description, Complaint.department,
+                   Complaint.description, Department.name,
                    Complaint.status, Complaint.created_at,
                    Complaint.updated_at, User.student_id
             FROM Complaint
             JOIN User ON User.id = Complaint.student_id
+            LEFT JOIN Department ON Department.id = Complaint.department
             WHERE Complaint.id = ?
             """,
             (complaint_id,)
@@ -255,8 +272,14 @@ def list_complaints(
             params.append(department)
 
         if search is not None and search.strip():
-            conditions.append("Complaint.description LIKE ?")
-            params.append(f"%{search.strip()}%")
+            escaped_search = (
+                search.strip()
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+            )
+            conditions.append("Complaint.description LIKE ? ESCAPE '\\'")
+            params.append(f"%{escaped_search}%")
 
         if conditions:
             query += " WHERE " + " AND ".join(conditions)
@@ -281,6 +304,8 @@ def update_complaint(complaint_id, status=None, department=None):
         params = []
 
         if status is not None:
+            if status not in ("Pending", "In Progress", "Resolved"):
+                return False
             updates.append("status = ?")
             params.append(status)
 

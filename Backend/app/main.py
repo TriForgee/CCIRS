@@ -4,11 +4,11 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
-import jwt
-from fastapi import FastAPI, HTTPException, Depends, Query, status
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
+import jwt  # pyright: ignore[reportMissingImports]
+from fastapi import FastAPI, HTTPException, Depends, Query, status  # pyright: ignore[reportMissingImports]
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials  # pyright: ignore[reportMissingImports]
+from fastapi.middleware.cors import CORSMiddleware  # pyright: ignore[reportMissingImports]
+from fastapi.staticfiles import StaticFiles  # pyright: ignore[reportMissingImports]
 
 from app.core.schemas import (
     Category,
@@ -25,6 +25,7 @@ from app.core.database import (
     get_user_by_email,
     add_complaint,
     get_complaint_by_id,
+    get_user_by_id,
     list_complaints,
     update_complaint,
     get_complaint_stats,
@@ -34,6 +35,7 @@ from app.core.auth import create_access_token, decode_access_token
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
+    del application
     create_tables()
     yield
 
@@ -82,6 +84,10 @@ def get_current_user(
         role = payload["role"]
         if role not in ("student", "admin"):
             raise ValueError("Invalid role in access token")
+
+        db_user = get_user_by_id(user_id)
+        if db_user is None or db_user[5] != role:
+            raise ValueError("Token does not match an active user")
 
         return {
             "id": user_id,
@@ -141,9 +147,23 @@ def create_complaint(
 
 
 @app.get("/complaints")
-def get_complaints(current_user: dict = Depends(get_current_user)):
+def get_complaints(
+    category: Category | None = None,
+    status_filter: ComplaintStatus | None = Query(default=None, alias="status"),
+    department: DepartmentName | None = None,
+    search: str | None = Query(default=None, max_length=100),
+    sort: Literal["newest", "oldest"] = "newest",
+    current_user: dict = Depends(get_current_user),
+):
     student_id = None if current_user["role"] == "admin" else current_user["id"]
-    rows = list_complaints(student_id)
+    rows = list_complaints(
+        student_id,
+        category=category,
+        status=status_filter,
+        department=department,
+        search=search,
+        sort=sort,
+    )
     return [
         {
             "id": row[0],
@@ -261,10 +281,11 @@ def edit_complaint(
             detail="Complaint could not be updated",
         )
 
+    complaint = get_complaint_by_id(complaint_id)
     return {
         "id": complaint_id,
-        "status": update.status,
-        "department": update.department,
+        "status": complaint[5],
+        "department": complaint[4],
         "message": "Complaint updated successfully",
     }
 

@@ -1,5 +1,5 @@
 from typing import Literal
-from pydantic import BaseModel, Field, EmailStr, model_validator
+from pydantic import BaseModel, Field, EmailStr, field_validator, model_validator
 
 Category = Literal[
     "IT_Network",
@@ -25,15 +25,41 @@ class ComplaintCreate(BaseModel):
     description: str = Field(min_length=10, max_length=500)
     category: Category
 
+    @field_validator("description")
+    @classmethod
+    def validate_description(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 10:
+            raise ValueError("Complaint description must contain at least 10 characters")
+        return value
+
 class UserRegister(BaseModel):
     name: str = Field(min_length=2, max_length=100)
     student_id: str = Field(min_length=1, max_length=50)
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
 
+    @field_validator("name", "student_id")
+    @classmethod
+    def strip_required_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Value must not be blank")
+        return value
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_email(cls, value):
+        return value.strip().lower() if isinstance(value, str) else value
+
 class UserLogin(BaseModel):
     email: EmailStr
     password: str
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_email(cls, value):
+        return value.strip().lower() if isinstance(value, str) else value
 
 
 class ComplaintStatusUpdate(BaseModel):
