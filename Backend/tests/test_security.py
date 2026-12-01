@@ -1,4 +1,4 @@
-from app.security import hash_password, verify_password
+from core.security import hash_password, verify_password
 
 password = "MySecurePassword123"
 
