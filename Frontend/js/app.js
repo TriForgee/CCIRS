@@ -35,16 +35,14 @@
   var STATUSES = ["Pending", "In Progress", "Resolved"];
 
   /* ---------- API Config ---------- */
+
   var API_BASE =
     window.CCIRS_API_BASE_URL ||
     (function () {
       var hostname = window.location.hostname;
 
-      if (
-        (hostname === "localhost" || hostname === "127.0.0.1") &&
-        window.location.port !== "8000"
-      ) {
-        return window.location.protocol + "//" + hostname + ":8000";
+      if (hostname === "localhost" || hostname === "127.0.0.1") {
+        return window.location.protocol + "//" + hostname + ":8001";
       }
 
       return window.location.origin;

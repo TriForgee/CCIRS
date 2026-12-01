@@ -69,8 +69,16 @@ Frontend/
 
 The HTML pages share `css/style.css` for the design system and `js/script.js` for navigation.
 `js/app.js` provides shared form validation, password controls, character counters, sample
-dashboard filters, and page-level interactions. Open `Frontend/index.html` directly or serve
-the `Frontend/` directory with any static HTTP server.
+dashboard filters, and page-level interactions. To run the application with its API, start the
+backend from the `Backend/` directory:
+
+```powershell
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+```
+
+Then open `http://localhost:8000/`. The API docs are available at `http://localhost:8000/docs`.
+If you only want to preview the static frontend, you can open `Frontend/index.html` directly or
+serve the `Frontend/` directory separately; forms that use the API still require the backend.
 
 ## Security
 
