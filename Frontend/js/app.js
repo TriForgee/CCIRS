@@ -320,7 +320,7 @@
         if (successUrl) {
           setTimeout(function () {
             window.location.href = successUrl;
-          }, 550);
+          }, 250);
         }
       });
     });
