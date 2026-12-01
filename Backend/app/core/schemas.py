@@ -1,5 +1,5 @@
 from typing import Literal
-from pydantic import BaseModel, Field, EmailStr
+from pydantic import BaseModel, Field, EmailStr, model_validator
 
 Category = Literal[
     "IT_Network",
@@ -10,6 +10,15 @@ Category = Literal[
     "Cleanliness_Sanitation",
     "Safety_Security",
     "Transport",
+]
+
+ComplaintStatus = Literal["Pending", "In Progress", "Resolved"]
+DepartmentName = Literal[
+    "Maintenance",
+    "Administration",
+    "Transport",
+    "IT Services",
+    "Student Affairs",
 ]
 
 class ComplaintCreate(BaseModel):
@@ -28,11 +37,11 @@ class UserLogin(BaseModel):
 
 
 class ComplaintStatusUpdate(BaseModel):
-    status: Literal["Pending", "In Progress", "Resolved"]
-    department: Literal[
-        "Maintenance",
-        "Administration",
-        "Transport",
-        "IT Services",
-        "Student Affairs",
-    ] | None = None
+    status: ComplaintStatus | None = None
+    department: DepartmentName | None = None
+
+    @model_validator(mode="after")
+    def require_an_update(self):
+        if self.status is None and self.department is None:
+            raise ValueError("Provide a status or department to update")
+        return self

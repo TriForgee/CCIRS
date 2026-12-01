@@ -1,9 +1,10 @@
 import pytest
 from fastapi.testclient import TestClient
 
-import app.database as database
+import app.core.database as database
+from app import main as main_module
 from app.main import app, health_check
-from app.security import hash_password
+from app.core.security import hash_password
 
 
 def test_health_check():
@@ -44,6 +45,11 @@ def test_register_login_complaint_and_authorization(isolated_database):
 
         unauthorized = client.get("/complaints")
         assert unauthorized.status_code == 401
+        invalid_token = client.get(
+            "/complaints",
+            headers={"Authorization": "Bearer invalid-token"},
+        )
+        assert invalid_token.status_code == 401
 
         created = client.post(
             "/complaints",
@@ -62,6 +68,36 @@ def test_register_login_complaint_and_authorization(isolated_database):
         assert complaints.status_code == 200
         assert len(complaints.json()) == 1
         assert complaints.json()[0]["category"] == "IT_Network"
+        complaint_id = complaints.json()[0]["id"]
+        complaint = client.get(
+            f"/complaints/{complaint_id}",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert complaint.status_code == 200
+        assert complaint.json()["student_id"] == complaints.json()[0]["student_id"]
+        assert complaint.json()["student_id"] == "TEST-001"
+
+
+def test_unexpected_authentication_errors_are_not_reported_as_invalid_tokens(
+    isolated_database,
+    monkeypatch,
+):
+    def raise_unexpected_error(_token):
+        raise RuntimeError("Unexpected token decoder failure")
+
+    monkeypatch.setattr(
+        main_module,
+        "decode_access_token",
+        raise_unexpected_error,
+    )
+
+    with TestClient(app, raise_server_exceptions=False) as client:
+        response = client.get(
+            "/complaints",
+            headers={"Authorization": "Bearer token"},
+        )
+
+    assert response.status_code == 500
 
 
 def test_admin_can_list_and_update_complaints(isolated_database):

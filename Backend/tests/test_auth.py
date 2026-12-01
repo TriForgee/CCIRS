@@ -1,4 +1,4 @@
-from app.auth import create_access_token, decode_access_token
+from app.core.auth import create_access_token, decode_access_token
 
 # Create token
 token = create_access_token({"sub": "user123"})

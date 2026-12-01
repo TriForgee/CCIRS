@@ -1,21 +1,25 @@
-
 import os
 import sqlite3
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Depends, status
+import jwt
+from fastapi import FastAPI, HTTPException, Depends, Query, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app.schemas import (
+from app.core.schemas import (
+    Category,
     ComplaintCreate,
+    ComplaintStatus,
     ComplaintStatusUpdate,
+    DepartmentName,
     UserRegister,
     UserLogin,
 )
-from app.database import (
+from app.core.database import (
     create_tables,
     create_user,
     get_user_by_email,
@@ -23,9 +27,10 @@ from app.database import (
     get_complaint_by_id,
     list_complaints,
     update_complaint,
+    get_complaint_stats,
 )
-from app.security import hash_password, verify_password
-from app.auth import create_access_token, decode_access_token
+from app.core.security import hash_password, verify_password
+from app.core.auth import create_access_token, decode_access_token
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
@@ -75,13 +80,21 @@ def get_current_user(
 
         user_id = int(payload["sub"])
         role = payload["role"]
+        if role not in ("student", "admin"):
+            raise ValueError("Invalid role in access token")
 
         return {
             "id": user_id,
             "role": role
         }
 
-    except Exception:
+    except (
+        jwt.PyJWTError,
+        KeyError,
+        TypeError,
+        ValueError,
+        OverflowError,
+    ):
         raise HTTPException(
             status_code=401,
             detail="Invalid or expired token",
@@ -146,6 +159,79 @@ def get_complaints(current_user: dict = Depends(get_current_user)):
     ]
 
 
+@app.get("/complaints/me")
+def get_my_complaints(current_user: dict = Depends(get_current_user)):
+    if current_user["role"] != "student":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This endpoint is for students",
+        )
+
+    rows = list_complaints(current_user["id"])
+    return [
+        {
+            "id": row[0],
+            "student_id": row[2],
+            "category": row[3],
+            "description": row[4],
+            "created_at": row[5],
+            "department": row[6],
+            "status": row[7],
+            "updated_at": row[8],
+        }
+        for row in rows
+    ]
+
+
+@app.get("/admin/complaints")
+def admin_list_complaints(
+    category: Category | None = None,
+    status_filter: ComplaintStatus | None = Query(default=None, alias="status"),
+    department: DepartmentName | None = None,
+    search: str | None = Query(default=None, max_length=100),
+    sort: Literal["newest", "oldest"] = "newest",
+    current_user: dict = Depends(get_current_user),
+):
+    if current_user["role"] != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only administrators can view all complaints",
+        )
+
+    rows = list_complaints(
+        category=category,
+        status=status_filter,
+        department=department,
+        search=search,
+        sort=sort,
+    )
+    return [
+        {
+            "id": row[0],
+            "student_id": row[2],
+            "category": row[3],
+            "description": row[4],
+            "created_at": row[5],
+            "department": row[6],
+            "status": row[7],
+            "updated_at": row[8],
+        }
+        for row in rows
+    ]
+
+
+@app.get("/admin/stats")
+def admin_complaint_stats(current_user: dict = Depends(get_current_user)):
+    if current_user["role"] != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only administrators can view complaint statistics",
+        )
+
+    return get_complaint_stats()
+
+
+@app.patch("/admin/complaints/{complaint_id}")
 @app.patch("/complaints/{complaint_id}")
 def edit_complaint(
     complaint_id: int,
@@ -256,7 +342,7 @@ def get_complaint(
 
     return {
         "id": complaint[0],
-        "student_id": complaint[1],
+        "student_id": complaint[8],
         "category": complaint[2],
         "description": complaint[3],
         "department": complaint[4],

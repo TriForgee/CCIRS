@@ -1,5 +1,5 @@
 from pydantic import ValidationError
-from app.schemas import ComplaintCreate
+from app.core.schemas import ComplaintCreate
 
 test_cases = [
      {

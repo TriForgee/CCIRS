@@ -3,7 +3,7 @@ import sqlite3
 from pathlib import Path
 from datetime import datetime, timezone
 
-DATABASE_PATH = Path(__file__).resolve().parent.parent / "ccirs.db"
+DATABASE_PATH = Path(__file__).resolve().parent.parent.parent / "ccirs.db"
 
 
 def get_connection():
@@ -191,10 +191,13 @@ def get_complaint_by_id(complaint_id):
 
         cursor.execute(
             """
-            SELECT id, student_id, category, description,
-                   department, status, created_at, updated_at
+            SELECT Complaint.id, Complaint.student_id, Complaint.category,
+                   Complaint.description, Complaint.department,
+                   Complaint.status, Complaint.created_at,
+                   Complaint.updated_at, User.student_id
             FROM Complaint
-            WHERE id = ?
+            JOIN User ON User.id = Complaint.student_id
+            WHERE Complaint.id = ?
             """,
             (complaint_id,)
         )
@@ -205,7 +208,14 @@ def get_complaint_by_id(complaint_id):
         connection.close()
 
 
-def list_complaints(student_id=None):
+def list_complaints(
+    student_id=None,
+    category=None,
+    status=None,
+    department=None,
+    search=None,
+    sort="newest",
+):
     connection = get_connection()
 
     try:
@@ -225,14 +235,38 @@ def list_complaints(student_id=None):
             JOIN User ON User.id = Complaint.student_id
             LEFT JOIN Department ON Department.id = Complaint.department
         """
-        params = ()
+        conditions = []
+        params = []
 
         if student_id is not None:
-            query += " WHERE Complaint.student_id = ?"
-            params = (student_id,)
+            conditions.append("Complaint.student_id = ?")
+            params.append(student_id)
 
-        query += " ORDER BY Complaint.id DESC"
-        cursor.execute(query, params)
+        if category is not None:
+            conditions.append("Complaint.category = ?")
+            params.append(category)
+
+        if status is not None:
+            conditions.append("Complaint.status = ?")
+            params.append(status)
+
+        if department is not None:
+            conditions.append("Department.name = ?")
+            params.append(department)
+
+        if search is not None and search.strip():
+            conditions.append("Complaint.description LIKE ?")
+            params.append(f"%{search.strip()}%")
+
+        if conditions:
+            query += " WHERE " + " AND ".join(conditions)
+
+        sort_orders = {
+            "newest": "Complaint.created_at DESC, Complaint.id DESC",
+            "oldest": "Complaint.created_at ASC, Complaint.id ASC",
+        }
+        query += f" ORDER BY {sort_orders.get(sort, sort_orders['newest'])}"
+        cursor.execute(query, tuple(params))
         return cursor.fetchall()
     finally:
         connection.close()
@@ -271,5 +305,39 @@ def update_complaint(complaint_id, status=None, department=None):
         )
         connection.commit()
         return cursor.rowcount > 0
+    finally:
+        connection.close()
+
+
+def get_complaint_stats():
+    connection = get_connection()
+
+    try:
+        cursor = connection.cursor()
+
+        cursor.execute(
+            "SELECT category, COUNT(*) FROM Complaint GROUP BY category ORDER BY category"
+        )
+        category_counts = cursor.fetchall()
+
+        cursor.execute(
+            "SELECT status, COUNT(*) FROM Complaint GROUP BY status ORDER BY status"
+        )
+        status_counts = cursor.fetchall()
+
+        cursor.execute("SELECT COUNT(*) FROM Complaint")
+        total = cursor.fetchone()[0]
+
+        return {
+            "total_complaints": total,
+            "by_category": [
+                {"category": category, "count": count}
+                for category, count in category_counts
+            ],
+            "by_status": [
+                {"status": status, "count": count}
+                for status, count in status_counts
+            ],
+        }
     finally:
         connection.close()
