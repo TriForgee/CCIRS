@@ -399,7 +399,7 @@
                   : "status-pending";
             return (
               "<tr>" +
-              "<th scope=\"row\" data-label=\"ID\">#" +
+              '<th scope="row" data-label="ID">#' +
               escapeHtml(complaint.id) +
               "</th>" +
               '<td data-label="Category">' +
@@ -493,10 +493,10 @@
         tbody.innerHTML = filtered
           .map(function (complaint) {
             return (
-              "<tr data-complaint-id=\"" +
+              '<tr data-complaint-id="' +
               complaint.id +
-              "\">" +
-              "<th scope=\"row\" data-label=\"ID\">#" +
+              '">' +
+              '<th scope="row" data-label="ID">#' +
               escapeHtml(complaint.id) +
               "</th>" +
               '<td data-label="Student ID">' +
@@ -539,7 +539,11 @@
 
       if (resultCount) {
         resultCount.textContent =
-          "Showing " + filtered.length + " of " + complaints.length + " complaints";
+          "Showing " +
+          filtered.length +
+          " of " +
+          complaints.length +
+          " complaints";
       }
 
       tbody.querySelectorAll("tr[data-complaint-id]").forEach(function (row) {
@@ -572,7 +576,9 @@
                 button.textContent = "Saved";
                 setTimeout(render, 500);
               } else {
-                window.alert(result.data.detail || "Could not update complaint.");
+                window.alert(
+                  result.data.detail || "Could not update complaint.",
+                );
               }
             })
             .catch(function () {
@@ -584,14 +590,16 @@
       });
     }
 
-    [search, category, statusFilter, department, sort].forEach(function (control) {
-      if (control) {
-        control.addEventListener(
-          control.tagName === "INPUT" ? "input" : "change",
-          render,
-        );
-      }
-    });
+    [search, category, statusFilter, department, sort].forEach(
+      function (control) {
+        if (control) {
+          control.addEventListener(
+            control.tagName === "INPUT" ? "input" : "change",
+            render,
+          );
+        }
+      },
+    );
 
     fetch(API_BASE + "/complaints", { headers: authHeaders(token) })
       .then(function (response) {
@@ -838,6 +846,125 @@
               setLoading(submitButton, false);
               showAlert(
                 alertBox,
+                "error",
+                "Could not connect to the server. Is the backend running?",
+              );
+            });
+        });
+    }
+
+    if (page === "admin-register") {
+      var adminConfirmInput = document.getElementById("confirm-password");
+      var adminPasswordInput = document.getElementById("password");
+
+      var adminRegisterRules = {
+        name: [
+          Check.required("Full name"),
+          Check.minLength("Full name", 3),
+          Check.maxLength("Full name", 60),
+        ],
+        "admin-code": [
+          Check.required("Admin access code"),
+          Check.minLength("Admin access code", 4),
+        ],
+        department: [Check.required("Department")],
+        email: [
+          Check.required("Email"),
+          Check.pattern(
+            Patterns.email,
+            "Enter a valid email address, like name@example.com.",
+          ),
+          Check.maxLength("Email", 254),
+        ],
+        password: [
+          Check.required("Password"),
+          Check.strongPassword,
+          Check.maxLength("Password", 15),
+        ],
+        "confirm-password": [
+          Check.required("Password confirmation"),
+          Check.matches("password", "Passwords do not match."),
+          Check.maxLength("Password confirmation", 15),
+        ],
+      };
+
+      if (adminPasswordInput && adminConfirmInput) {
+        adminPasswordInput.addEventListener("input", function () {
+          if (adminConfirmInput.hasAttribute("aria-invalid")) {
+            runChecks(
+              adminConfirmInput,
+              adminRegisterRules["confirm-password"],
+            );
+          }
+        });
+      }
+
+      var adminAlertBox = document.getElementById("form-alert");
+      var adminSubmitButton = document.getElementById("submit-btn");
+
+      liveValidate(adminRegisterRules);
+
+      document
+        .getElementById("admin-register-form")
+        .addEventListener("submit", function (event) {
+          event.preventDefault();
+          hideAlert(adminAlertBox);
+
+          if (!validateForm(adminRegisterRules)) {
+            showAlert(
+              adminAlertBox,
+              "error",
+              "Please fix the highlighted fields and try again.",
+            );
+            return;
+          }
+
+          setLoading(adminSubmitButton, true, "Creating account...");
+
+          var body = {
+            name: document.getElementById("name").value.trim(),
+            admin_code: document.getElementById("admin-code").value.trim(),
+            department: document.getElementById("department").value,
+            email: document.getElementById("email").value.trim(),
+            password: document.getElementById("password").value,
+          };
+
+          fetch(API_BASE + "/auth/admin/register", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          })
+            .then(function (res) {
+              return res.json().then(function (data) {
+                return { status: res.status, data: data };
+              });
+            })
+            .then(function (result) {
+              setLoading(adminSubmitButton, false);
+
+              if (result.status === 201 || result.status === 200) {
+                showAlert(
+                  adminAlertBox,
+                  "success",
+                  "Admin account created successfully! Please log in.",
+                );
+                document.getElementById("admin-register-form").reset();
+
+                setTimeout(function () {
+                  window.location.href = "admin-login.html";
+                }, 1200);
+              } else {
+                showAlert(
+                  adminAlertBox,
+                  "error",
+                  result.data.detail || "Registration failed.",
+                );
+              }
+            })
+            .catch(function () {
+              setLoading(adminSubmitButton, false);
+              showAlert(
+                adminAlertBox,
                 "error",
                 "Could not connect to the server. Is the backend running?",
               );
