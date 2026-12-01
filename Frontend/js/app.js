@@ -356,7 +356,7 @@
       : { "Content-Type": "application/json" };
   }
 
-  function initStudentDashboard() {
+    function initStudentDashboard() {
     var table = document.querySelector(".data-table");
     var token = getToken();
     if (!token) {
@@ -366,6 +366,278 @@
     if (!table) return;
 
     var tbody = table.querySelector("tbody");
+    var dashboardAlert = document.getElementById("dashboard-alert");
+    var editCard = document.getElementById("edit-complaint-card");
+    var editForm = document.getElementById("edit-complaint-form");
+    var editLabel = document.getElementById("edit-complaint-label");
+    var editCategory = document.getElementById("edit-category");
+    var editDescription = document.getElementById("edit-description");
+    var editCounter = document.getElementById("edit-description-count");
+    var editSubmitBtn = document.getElementById("edit-submit-btn");
+    var editCancelBtn = document.getElementById("edit-cancel-btn");
+    var complaints = [];
+    var editingId = null;
+
+    var editRules = {
+      "edit-category": [Check.required("Category")],
+      "edit-description": [
+        Check.required("Description"),
+        Check.minLength("Description", 10),
+        Check.maxLength("Description", 500),
+      ],
+    };
+
+    if (editForm) {
+      liveValidate(editRules);
+    }
+
+    function closeEditCard() {
+      editingId = null;
+      if (editCard) editCard.hidden = true;
+      if (editForm) editForm.reset();
+      clearFieldError(editCategory);
+      clearFieldError(editDescription);
+      if (editCounter) editCounter.textContent = "0 / 500";
+    }
+
+    function openEditCard(complaint) {
+      if (!editCard || !editCategory || !editDescription) return;
+      editingId = complaint.id;
+      if (editLabel) editLabel.textContent = "#" + complaint.id;
+      editCategory.value = complaint.category;
+      editDescription.value = complaint.description;
+      if (editCounter) {
+        editCounter.textContent =
+          editDescription.value.length + " / " + editDescription.maxLength;
+      }
+      clearFieldError(editCategory);
+      clearFieldError(editDescription);
+      hideAlert(dashboardAlert);
+      editCard.hidden = false;
+      editCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      editCategory.focus();
+    }
+
+    function handleAuthExpired() {
+      clearToken();
+      window.location.href = "login.html";
+    }
+
+    function renderComplaints() {
+      if (!complaints.length) {
+        tbody.innerHTML =
+          '<tr><td colspan="6">No complaints submitted yet.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = complaints
+        .map(function (complaint) {
+          var statusClass =
+            complaint.status === "Resolved"
+              ? "status-resolved"
+              : complaint.status === "In Progress"
+                ? "status-progress"
+                : "status-pending";
+          var actionsHtml =
+            complaint.status === "Pending"
+              ? '<div class="cell-actions">' +
+                '<button class="btn btn-secondary btn-sm" type="button" data-action="edit" data-complaint-id="' +
+                escapeHtml(complaint.id) +
+                '">Edit</button>' +
+                '<button class="btn btn-danger btn-sm" type="button" data-action="delete" data-complaint-id="' +
+                escapeHtml(complaint.id) +
+                '">Delete</button>' +
+                "</div>"
+              : '<span class="muted">&mdash;</span>';
+
+          return (
+            "<tr>" +
+            '<th scope="row" data-label="ID">#' +
+            escapeHtml(complaint.id) +
+            "</th>" +
+            '<td data-label="Category">' +
+            escapeHtml(complaint.category) +
+            "</td>" +
+            '<td data-label="Description">' +
+            escapeHtml(complaint.description) +
+            "</td>" +
+            '<td data-label="Date">' +
+            escapeHtml(formatDate(complaint.created_at)) +
+            "</td>" +
+            '<td data-label="Status"><span class="status ' +
+            statusClass +
+            '">' +
+            escapeHtml(complaint.status) +
+            "</span></td>" +
+            '<td data-label="Actions">' +
+            actionsHtml +
+            "</td>" +
+            "</tr>"
+          );
+        })
+        .join("");
+    }
+
+    if (editCancelBtn) {
+      editCancelBtn.addEventListener("click", closeEditCard);
+    }
+
+    if (editForm) {
+      editForm.addEventListener("submit", function (event) {
+        event.preventDefault();
+        hideAlert(dashboardAlert);
+        if (editingId === null) return;
+
+        if (!validateForm(editRules)) {
+          showAlert(
+            dashboardAlert,
+            "error",
+            "Please fix the highlighted fields and try again.",
+          );
+          return;
+        }
+
+        var currentId = editingId;
+        var body = {
+          category: editCategory.value,
+          description: editDescription.value.trim(),
+        };
+
+        setLoading(editSubmitBtn, true, "Saving...");
+
+        fetch(API_BASE + "/complaints/" + currentId, {
+          method: "PUT",
+          headers: authHeaders(token),
+          body: JSON.stringify(body),
+        })
+          .then(function (response) {
+            return response.json().then(function (data) {
+              return { status: response.status, data: data };
+            });
+          })
+          .then(function (result) {
+            setLoading(editSubmitBtn, false);
+
+            if (result.status === 401) {
+              handleAuthExpired();
+              return;
+            }
+
+            if (result.status === 200) {
+              var item = complaints.find(function (c) {
+                return c.id === currentId;
+              });
+              if (item) {
+                item.category = body.category;
+                item.description = body.description;
+              }
+              closeEditCard();
+              renderComplaints();
+              showAlert(
+                dashboardAlert,
+                "success",
+                "Complaint #" + currentId + " updated successfully.",
+              );
+            } else {
+              showAlert(
+                dashboardAlert,
+                "error",
+                result.data.detail || "Could not update complaint.",
+              );
+            }
+          })
+          .catch(function () {
+            setLoading(editSubmitBtn, false);
+            showAlert(
+              dashboardAlert,
+              "error",
+              "Could not connect to the server.",
+            );
+          });
+      });
+    }
+
+    tbody.addEventListener("click", function (event) {
+      var button = event.target.closest("button[data-action]");
+      if (!button) return;
+
+      var action = button.getAttribute("data-action");
+      var complaintId = Number(button.getAttribute("data-complaint-id"));
+      var complaint = complaints.find(function (item) {
+        return item.id === complaintId;
+      });
+      if (!complaint) return;
+
+      if (action === "edit") {
+        openEditCard(complaint);
+        return;
+      }
+
+      if (action === "delete") {
+        if (
+          !window.confirm(
+            "Are you sure you want to delete complaint #" +
+              complaint.id +
+              "?",
+          )
+        ) {
+          return;
+        }
+
+        hideAlert(dashboardAlert);
+        button.disabled = true;
+        button.textContent = "Deleting...";
+
+        fetch(API_BASE + "/complaints/" + complaint.id, {
+          method: "DELETE",
+          headers: authHeaders(token),
+        })
+          .then(function (response) {
+            return response.json().then(function (data) {
+              return { status: response.status, data: data };
+            });
+          })
+          .then(function (result) {
+            if (result.status === 401) {
+              handleAuthExpired();
+              return;
+            }
+
+            if (result.status === 200) {
+              complaints = complaints.filter(function (item) {
+                return item.id !== complaint.id;
+              });
+              if (editingId === complaint.id) {
+                closeEditCard();
+              }
+              renderComplaints();
+              showAlert(
+                dashboardAlert,
+                "success",
+                "Complaint #" + complaint.id + " deleted successfully.",
+              );
+            } else {
+              button.disabled = false;
+              button.textContent = "Delete";
+              showAlert(
+                dashboardAlert,
+                "error",
+                result.data.detail || "Could not delete complaint.",
+              );
+            }
+          })
+          .catch(function () {
+            button.disabled = false;
+            button.textContent = "Delete";
+            showAlert(
+              dashboardAlert,
+              "error",
+              "Could not connect to the server.",
+            );
+          });
+      }
+    });
+
     fetch(API_BASE + "/complaints", { headers: authHeaders(token) })
       .then(function (response) {
         return response.json().then(function (data) {
@@ -373,59 +645,28 @@
         });
       })
       .then(function (result) {
+        if (result.status === 401) {
+          handleAuthExpired();
+          return;
+        }
         if (result.status !== 200) {
           if (tbody) {
             tbody.innerHTML =
-              '<tr><td colspan="5">Could not load complaints.</td></tr>';
+              '<tr><td colspan="6">Could not load complaints.</td></tr>';
           }
           return;
         }
 
-        if (!result.data.length) {
-          tbody.innerHTML =
-            '<tr><td colspan="5">No complaints submitted yet.</td></tr>';
-          return;
-        }
-
-        tbody.innerHTML = result.data
-          .map(function (complaint) {
-            var statusClass =
-              complaint.status === "Resolved"
-                ? "status-resolved"
-                : complaint.status === "In Progress"
-                  ? "status-progress"
-                  : "status-pending";
-            return (
-              "<tr>" +
-              '<th scope="row" data-label="ID">#' +
-              escapeHtml(complaint.id) +
-              "</th>" +
-              '<td data-label="Category">' +
-              escapeHtml(complaint.category) +
-              "</td>" +
-              '<td data-label="Description">' +
-              escapeHtml(complaint.description) +
-              "</td>" +
-              '<td data-label="Date">' +
-              escapeHtml(formatDate(complaint.created_at)) +
-              "</td>" +
-              '<td data-label="Status"><span class="status ' +
-              statusClass +
-              '">' +
-              escapeHtml(complaint.status) +
-              "</span></td>" +
-              "</tr>"
-            );
-          })
-          .join("");
-
-        var sampleAlert = document.querySelector(".dash-main .alert");
+        var sampleAlert = document.querySelector(".dash-main .alert-info");
         if (sampleAlert) sampleAlert.hidden = true;
+
+        complaints = result.data;
+        renderComplaints();
       })
       .catch(function () {
         if (tbody) {
           tbody.innerHTML =
-            '<tr><td colspan="5">Could not connect to the server.</td></tr>';
+            '<tr><td colspan="6">Could not connect to the server.</td></tr>';
         }
       });
   }
