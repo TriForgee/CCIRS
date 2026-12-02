@@ -148,3 +148,54 @@ def test_admin_can_list_and_update_complaints(isolated_database):
         )
         assert updated.status_code == 200
         assert updated.json()["status"] == "Resolved"
+
+
+def test_student_can_edit_and_delete_pending_complaint(isolated_database):
+    with TestClient(app) as client:
+        registration = client.post(
+            "/auth/register",
+            json={
+                "name": "Pending Student",
+                "student_id": "PENDING-001",
+                "email": "pending@example.com",
+                "password": "Password123",
+            },
+        )
+        assert registration.status_code == 200
+
+        login = client.post(
+            "/auth/login",
+            json={
+                "email": "pending@example.com",
+                "password": "Password123",
+            },
+        )
+        token = login.json()["access_token"]
+        headers = {"Authorization": f"Bearer {token}"}
+
+        created = client.post(
+            "/complaints",
+            headers=headers,
+            json={
+                "category": "IT_Network",
+                "description": "The laboratory network is disconnected.",
+            },
+        )
+        complaint_id = created.json()["complaint_id"]
+
+        updated = client.put(
+            f"/complaints/{complaint_id}",
+            headers=headers,
+            json={
+                "category": "Electrical",
+                "description": "The laboratory power socket is damaged.",
+            },
+        )
+        assert updated.status_code == 200
+
+        deleted = client.delete(
+            f"/complaints/{complaint_id}",
+            headers=headers,
+        )
+        assert deleted.status_code == 200
+        assert client.get("/complaints", headers=headers).json() == []

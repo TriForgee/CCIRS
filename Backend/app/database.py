@@ -166,6 +166,47 @@ def create_admin(name, email, hashed_password):
         connection.close()
 
 
+def update_complaint_details(complaint_id, student_id, category, description):
+    connection = get_connection()
+    try:
+        cursor = connection.cursor()
+        cursor.execute(
+            """
+            UPDATE Complaint
+            SET category = ?, description = ?, updated_at = ?
+            WHERE id = ? AND student_id = ? AND status = 'Pending'
+            """,
+            (
+                category,
+                description,
+                datetime.now(timezone.utc).isoformat(),
+                complaint_id,
+                student_id,
+            ),
+        )
+        connection.commit()
+        return cursor.rowcount > 0
+    finally:
+        connection.close()
+
+
+def delete_pending_complaint(complaint_id, student_id):
+    connection = get_connection()
+    try:
+        cursor = connection.cursor()
+        cursor.execute(
+            """
+            DELETE FROM Complaint
+            WHERE id = ? AND student_id = ? AND status = 'Pending'
+            """,
+            (complaint_id, student_id),
+        )
+        connection.commit()
+        return cursor.rowcount > 0
+    finally:
+        connection.close()
+
+
 def get_user_by_email(email):
     connection = get_connection()
 

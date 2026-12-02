@@ -80,6 +80,53 @@ Then open `http://localhost:8000/`. The API docs are available at `http://localh
 If you only want to preview the static frontend, you can open `Frontend/index.html` directly or
 serve the `Frontend/` directory separately; forms that use the API still require the backend.
 
+## Setup and run
+
+Prerequisites:
+
+- Windows, Linux, or macOS
+- Python 3.11 through 3.13
+- `uv`
+
+Install `uv` on Windows:
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+$env:Path = "$env:USERPROFILE\.local\bin;$env:Path"
+```
+
+From the project root:
+
+```powershell
+cd CCIRS\Backend
+uv sync
+Copy-Item .env.example .env
+```
+
+Set `CCIRS_SECRET_KEY` and, if admin registration is needed,
+`CCIRS_ADMIN_CODE` in `Backend/.env`. The `.env` file is ignored by Git
+and must only contain local secrets.
+
+Start the complete application:
+
+```powershell
+cd CCIRS\Backend
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+```
+
+URLs:
+
+- Frontend: http://localhost:8000/
+- Health: http://localhost:8000/health
+- API docs: http://localhost:8000/docs
+
+Run tests:
+
+```powershell
+cd CCIRS\Backend
+uv run pytest -q
+```
+
 ## Security
 
 Security is an important part of CCIRS. The project will include security practices such as:

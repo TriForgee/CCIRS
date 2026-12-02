@@ -13,6 +13,7 @@ from app.schemas import (
     ComplaintStatusUpdate,
     UserRegister,
     UserLogin,
+    AdminRegister,
 )
 from app.database import (
     create_tables,
@@ -22,6 +23,9 @@ from app.database import (
     get_complaint_by_id,
     list_complaints,
     update_complaint,
+    update_complaint_details,
+    delete_pending_complaint,
+    create_admin,
 )
 from app.core.auth import create_access_token, decode_access_token
 from app.core.config import CORS_ORIGINS
@@ -167,6 +171,59 @@ def edit_complaint(
     }
 
 
+@app.put("/complaints/{complaint_id}")
+def edit_student_complaint(
+    complaint_id: int,
+    complaint: ComplaintCreate,
+    current_user: dict = Depends(get_current_user),
+):
+    if current_user["role"] != "student":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only students can edit their own complaints",
+        )
+
+    updated = update_complaint_details(
+        complaint_id,
+        current_user["id"],
+        complaint.category,
+        complaint.description,
+    )
+    if not updated:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Complaint not found or it is no longer pending",
+        )
+
+    return {
+        "id": complaint_id,
+        "category": complaint.category,
+        "description": complaint.description,
+        "message": "Complaint updated successfully",
+    }
+
+
+@app.delete("/complaints/{complaint_id}")
+def delete_student_complaint(
+    complaint_id: int,
+    current_user: dict = Depends(get_current_user),
+):
+    if current_user["role"] != "student":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only students can delete their own complaints",
+        )
+
+    deleted = delete_pending_complaint(complaint_id, current_user["id"])
+    if not deleted:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Complaint not found or it is no longer pending",
+        )
+
+    return {"message": "Complaint deleted successfully"}
+
+
 @app.post("/auth/register")
 def register_user(user: UserRegister):
     hashed_password = hash_password(user.password)
@@ -186,6 +243,37 @@ def register_user(user: UserRegister):
         )
 
     return {"message": "Student registered successfully"}
+
+
+@app.post("/auth/admin/register")
+def register_admin(user: AdminRegister):
+    import os
+
+    configured_code = os.getenv("CCIRS_ADMIN_CODE")
+    if not configured_code:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Admin registration is not configured",
+        )
+    if user.admin_code != configured_code:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Invalid admin access code",
+        )
+
+    try:
+        create_admin(
+            user.name,
+            user.email,
+            hash_password(user.password),
+        )
+    except sqlite3.IntegrityError:
+        raise HTTPException(
+            status_code=409,
+            detail="An account with this email already exists",
+        )
+
+    return {"message": "Admin account created successfully"}
 
 
 @app.post("/auth/login")

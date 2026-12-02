@@ -42,7 +42,7 @@
       var hostname = window.location.hostname;
 
       if (hostname === "localhost" || hostname === "127.0.0.1") {
-        return window.location.protocol + "//" + hostname + ":8001";
+        return window.location.protocol + "//" + hostname + ":8000";
       }
 
       return window.location.origin;
