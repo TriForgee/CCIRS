@@ -30,7 +30,7 @@ uv sync
 Copy-Item .env.example .env
 ```
 
-Edit `.env` and replace `CCIRS_SECRET_KEY` with a secret value. The `.env` file is ignored by Git and must not contain real credentials in version control.
+Edit `.env` and set a secret `CCIRS_SECRET_KEY`. The `.env` file is ignored by Git and must not be committed or shared publicly.
 
 ## Run
 
@@ -60,6 +60,16 @@ uv run pytest
 
 SQLite is stored at `Backend/ccirs.db`. Tables are created automatically at startup. Existing database data is preserved.
 
+## Admin registration codes
+
+From the `Backend` directory, provision a registration code in the SQLite database:
+
+```powershell
+uv run python create_organization_code.py
+```
+
+The command prints a randomly generated code once. Share it with the intended tester through a private channel; do not commit it. The database stores only its hash, and each code is consumed atomically after one successful admin registration. A failed registration does not consume the code. Run the command against the same backend database the frontend is using.
+
 ## Project Description
 
 CCIRS (Campus Complaint & Issue Reporting System) is a web-based system designed to help students report campus-related complaints and issues and allow authorized administrators to manage and track those complaints.
@@ -77,7 +87,8 @@ The system aims to provide a simple, organized, and secure way to submit, track,
 ## Main Features
 
 - Student registration and login
-- Complaint submission
+- Complaint submission and student-owned complaint editing/deletion
+- Admin registration protected by an organization code
 - Complaint tracking
 - Admin dashboard
 - Complaint status management

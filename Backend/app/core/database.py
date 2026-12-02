@@ -1,4 +1,5 @@
 
+import hashlib
 import sqlite3
 from pathlib import Path
 from datetime import datetime, timezone
@@ -25,6 +26,16 @@ def create_tables():
             hashed_password TEXT NOT NULL,
             role TEXT NOT NULL,
             created_at TEXT
+        )
+    """)
+
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS OrganizationCode (
+            code_hash TEXT PRIMARY KEY,
+            created_at TEXT NOT NULL,
+            used_at TEXT,
+            used_by INTEGER,
+            FOREIGN KEY (used_by) REFERENCES User(id)
         )
     """)
 
@@ -167,6 +178,70 @@ def create_admin(name, email, hashed_password):
         connection.rollback()
         raise
 
+    finally:
+        connection.close()
+
+
+def create_organization_code(code):
+    code_hash = hashlib.sha256(code.encode("utf-8")).hexdigest()
+    connection = get_connection()
+
+    try:
+        connection.execute(
+            "INSERT INTO OrganizationCode (code_hash, created_at) VALUES (?, ?)",
+            (code_hash, datetime.now(timezone.utc).isoformat()),
+        )
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
+def register_admin_with_organization_code(name, email, hashed_password, code):
+    name = name.strip()
+    email = email.strip().lower()
+    code_hash = hashlib.sha256(code.encode("utf-8")).hexdigest()
+    connection = get_connection()
+
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+        cursor = connection.cursor()
+        cursor.execute(
+            "SELECT used_at FROM OrganizationCode WHERE code_hash = ?",
+            (code_hash,),
+        )
+        code_row = cursor.fetchone()
+        if code_row is None or code_row[0] is not None:
+            connection.rollback()
+            return False
+
+        cursor.execute(
+            """
+            INSERT INTO User (name, email, hashed_password, role)
+            VALUES (?, ?, ?, ?)
+            """,
+            (name, email, hashed_password, "admin"),
+        )
+        admin_id = cursor.lastrowid
+        cursor.execute(
+            """
+            UPDATE OrganizationCode
+            SET used_at = ?, used_by = ?
+            WHERE code_hash = ? AND used_at IS NULL
+            """,
+            (datetime.now(timezone.utc).isoformat(), admin_id, code_hash),
+        )
+        if cursor.rowcount != 1:
+            connection.rollback()
+            return False
+
+        connection.commit()
+        return True
+    except Exception:
+        connection.rollback()
+        raise
     finally:
         connection.close()
 
@@ -330,6 +405,55 @@ def update_complaint(complaint_id, status=None, department=None):
         )
         connection.commit()
         return cursor.rowcount > 0
+    finally:
+        connection.close()
+
+
+def update_student_complaint(complaint_id, student_id, category=None, description=None):
+    """Update editable fields only when this complaint belongs to the student."""
+    connection = get_connection()
+    try:
+        cursor = connection.cursor()
+        updates = []
+        params = []
+        if category is not None:
+            updates.append("category = ?")
+            params.append(category)
+        if description is not None:
+            updates.append("description = ?")
+            params.append(description)
+        if not updates:
+            return False
+        updates.append("updated_at = ?")
+        params.append(datetime.now(timezone.utc).isoformat())
+        params.extend([complaint_id, student_id])
+        cursor.execute(
+            f"UPDATE Complaint SET {', '.join(updates)} WHERE id = ? AND student_id = ?",
+            tuple(params),
+        )
+        connection.commit()
+        return cursor.rowcount > 0
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
+def delete_student_complaint(complaint_id, student_id):
+    """Delete a complaint only when it belongs to the requesting student."""
+    connection = get_connection()
+    try:
+        cursor = connection.cursor()
+        cursor.execute(
+            "DELETE FROM Complaint WHERE id = ? AND student_id = ?",
+            (complaint_id, student_id),
+        )
+        connection.commit()
+        return cursor.rowcount > 0
+    except Exception:
+        connection.rollback()
+        raise
     finally:
         connection.close()
 

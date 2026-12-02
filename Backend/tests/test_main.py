@@ -240,7 +240,6 @@ def test_token_for_nonexistent_or_wrong_role_user_is_rejected(isolated_database)
             headers={"Authorization": f"Bearer {nonexistent}"},
         )
         assert response.status_code == 401
-
         database.create_admin(
             "Role Check Admin",
             "role-check@example.com",
@@ -253,3 +252,81 @@ def test_token_for_nonexistent_or_wrong_role_user_is_rejected(isolated_database)
             headers={"Authorization": f"Bearer {wrong_role}"},
         )
         assert response.status_code == 401
+
+
+def test_students_can_only_edit_and_delete_their_own_complaints(isolated_database):
+    with TestClient(app) as client:
+        tokens = []
+        for suffix in ("one", "two"):
+            email = f"{suffix}@example.com"
+            assert client.post("/auth/register", json={
+                "name": f"Student {suffix}", "student_id": suffix,
+                "email": email, "password": "Password123",
+            }).status_code == 200
+            login = client.post("/auth/login", json={"email": email, "password": "Password123"})
+            tokens.append(login.json()["access_token"])
+
+        headers_one = {"Authorization": f"Bearer {tokens[0]}"}
+        headers_two = {"Authorization": f"Bearer {tokens[1]}"}
+        created = client.post("/complaints", headers=headers_one, json={
+            "category": "Electrical", "description": "The classroom lights are broken.",
+        })
+        complaint_id = created.json()["complaint_id"]
+
+        assert client.patch(f"/complaints/{complaint_id}", headers=headers_two, json={
+            "description": "Someone else is trying to change this complaint.",
+        }).status_code == 403
+        edited = client.patch(f"/complaints/{complaint_id}", headers=headers_one, json={
+            "description": "The classroom lights are fixed now.",
+        })
+        assert edited.status_code == 200
+        assert edited.json()["category"] == "Electrical"
+        assert edited.json()["description"] == "The classroom lights are fixed now."
+        assert client.delete(f"/complaints/{complaint_id}", headers=headers_two).status_code == 403
+        assert client.delete(f"/complaints/{complaint_id}", headers=headers_one).status_code == 200
+
+
+def test_admin_registration_requires_single_use_organization_code(isolated_database):
+    database.create_organization_code("test-org-code")
+    with TestClient(app) as client:
+        payload = {
+            "name": "Registered Admin", "email": "new-admin@example.com",
+            "password": "AdminPassword123", "organization_code": "wrong-code",
+        }
+        assert client.post("/auth/admin/register", json=payload).status_code == 403
+        payload["organization_code"] = "test-org-code"
+        assert client.post("/auth/admin/register", json=payload).status_code == 200
+        payload["email"] = "second-admin@example.com"
+        assert client.post("/auth/admin/register", json=payload).status_code == 403
+        login = client.post("/auth/login", json={
+            "email": "new-admin@example.com", "password": payload["password"],
+        })
+        assert login.status_code == 200
+        assert login.json()["role"] == "admin"
+
+
+def test_failed_admin_registration_does_not_consume_organization_code(isolated_database):
+    database.create_organization_code("retryable-code")
+    database.create_user(
+        "Existing User",
+        "EXISTING-001",
+        "existing@example.com",
+        hash_password("Password123"),
+    )
+
+    with TestClient(app) as client:
+        duplicate = client.post("/auth/admin/register", json={
+            "name": "Duplicate Admin",
+            "email": "existing@example.com",
+            "password": "AdminPassword123",
+            "organization_code": "retryable-code",
+        })
+        assert duplicate.status_code == 409
+
+        registered = client.post("/auth/admin/register", json={
+            "name": "Retry Admin",
+            "email": "retry@example.com",
+            "password": "AdminPassword123",
+            "organization_code": "retryable-code",
+        })
+        assert registered.status_code == 200

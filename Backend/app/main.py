@@ -18,6 +18,8 @@ from app.core.schemas import (
     DepartmentName,
     UserRegister,
     UserLogin,
+    AdminRegister,
+    ComplaintUpdate,
 )
 from app.core.database import (
     create_tables,
@@ -29,6 +31,9 @@ from app.core.database import (
     list_complaints,
     update_complaint,
     get_complaint_stats,
+    delete_student_complaint,
+    update_student_complaint,
+    register_admin_with_organization_code,
 )
 from app.core.security import hash_password, verify_password
 from app.core.auth import create_access_token, decode_access_token
@@ -255,26 +260,29 @@ def admin_complaint_stats(current_user: dict = Depends(get_current_user)):
 @app.patch("/complaints/{complaint_id}")
 def edit_complaint(
     complaint_id: int,
-    update: ComplaintStatusUpdate,
+    update: ComplaintUpdate,
     current_user: dict = Depends(get_current_user),
 ):
-    if current_user["role"] != "admin":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only administrators can update complaints",
-        )
-
-    if get_complaint_by_id(complaint_id) is None:
+    complaint = get_complaint_by_id(complaint_id)
+    if complaint is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Complaint not found",
         )
 
-    updated = update_complaint(
-        complaint_id,
-        status=update.status,
-        department=update.department,
-    )
+    if current_user["role"] == "student":
+        if update.status is not None or update.department is not None:
+            raise HTTPException(status_code=403, detail="Students can only edit category and description")
+        if complaint[1] != current_user["id"]:
+            raise HTTPException(status_code=403, detail="You can only edit your own complaints")
+        updated = update_student_complaint(
+            complaint_id, current_user["id"], update.category, update.description
+        )
+    else:
+        if update.category is not None or update.description is not None:
+            raise HTTPException(status_code=403, detail="Admins can only update status and department here")
+        updated = update_complaint(complaint_id, status=update.status, department=update.department)
+
     if not updated:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -282,12 +290,37 @@ def edit_complaint(
         )
 
     complaint = get_complaint_by_id(complaint_id)
+    if complaint is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Complaint not found",
+        )
     return {
         "id": complaint_id,
+        "category": complaint[2],
+        "description": complaint[3],
         "status": complaint[5],
         "department": complaint[4],
+        "updated_at": complaint[7],
         "message": "Complaint updated successfully",
     }
+
+
+@app.delete("/complaints/{complaint_id}")
+def delete_complaint(
+    complaint_id: int,
+    current_user: dict = Depends(get_current_user),
+):
+    if current_user["role"] != "student":
+        raise HTTPException(status_code=403, detail="Only students can delete complaints")
+    complaint = get_complaint_by_id(complaint_id)
+    if complaint is None:
+        raise HTTPException(status_code=404, detail="Complaint not found")
+    if complaint[1] != current_user["id"]:
+        raise HTTPException(status_code=403, detail="You can only delete your own complaints")
+    if not delete_student_complaint(complaint_id, current_user["id"]):
+        raise HTTPException(status_code=404, detail="Complaint not found")
+    return {"message": "Complaint deleted successfully", "complaint_id": complaint_id}
 
 
 @app.post("/auth/register")
@@ -309,6 +342,22 @@ def register_user(user: UserRegister):
         )
 
     return {"message": "Student registered successfully"}
+
+
+@app.post("/auth/admin/register")
+def register_admin(admin: AdminRegister):
+    try:
+        registered = register_admin_with_organization_code(
+            admin.name,
+            admin.email,
+            hash_password(admin.password),
+            admin.organization_code,
+        )
+    except sqlite3.IntegrityError:
+        raise HTTPException(status_code=409, detail="An account with this email already exists")
+    if not registered:
+        raise HTTPException(status_code=403, detail="Invalid or already-used organization code")
+    return {"message": "Admin registered successfully"}
 
 
 @app.post("/auth/login")

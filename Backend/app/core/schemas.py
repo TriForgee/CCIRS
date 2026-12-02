@@ -71,3 +71,67 @@ class ComplaintStatusUpdate(BaseModel):
         if self.status is None and self.department is None:
             raise ValueError("Provide a status or department to update")
         return self
+
+
+class StudentComplaintUpdate(BaseModel):
+    category: Category | None = None
+    description: str | None = Field(default=None, min_length=10, max_length=500)
+
+    @field_validator("description")
+    @classmethod
+    def validate_description(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        value = value.strip()
+        if len(value) < 10:
+            raise ValueError("Complaint description must contain at least 10 characters")
+        return value
+
+    @model_validator(mode="after")
+    def require_an_update(self):
+        if self.category is None and self.description is None:
+            raise ValueError("Provide a category or description to update")
+        return self
+
+
+class AdminRegister(BaseModel):
+    name: str = Field(min_length=2, max_length=100)
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+    organization_code: str = Field(min_length=1, max_length=128)
+
+    @field_validator("name")
+    @classmethod
+    def strip_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Name must not be blank")
+        return value
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_email(cls, value):
+        return value.strip().lower() if isinstance(value, str) else value
+
+
+class ComplaintUpdate(BaseModel):
+    status: ComplaintStatus | None = None
+    department: DepartmentName | None = None
+    category: Category | None = None
+    description: str | None = Field(default=None, min_length=10, max_length=500)
+
+    @field_validator("description")
+    @classmethod
+    def validate_update_description(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        value = value.strip()
+        if len(value) < 10:
+            raise ValueError("Complaint description must contain at least 10 characters")
+        return value
+
+    @model_validator(mode="after")
+    def require_an_update(self):
+        if all(getattr(self, field) is None for field in ("status", "department", "category", "description")):
+            raise ValueError("Provide at least one complaint field to update")
+        return self
