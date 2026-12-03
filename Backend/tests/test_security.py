@@ -1,9 +1,11 @@
 from app.core.security import hash_password, verify_password
 
-password = "MySecurePassword123"
 
-hashed = hash_password(password)
+def test_password_hash_verifies_without_exposing_plaintext():
+    password = "MySecurePassword123"
 
-print("Hashed:", hashed)
-print("Correct password:", verify_password(password, hashed))
-print("Wrong password:", verify_password("WrongPassword", hashed))
+    hashed = hash_password(password)
+
+    assert hashed != password
+    assert verify_password(password, hashed)
+    assert not verify_password("WrongPassword123", hashed)

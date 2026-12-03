@@ -157,16 +157,17 @@ def test_admin_can_list_and_update_complaints(isolated_database):
         assert len(complaints.json()) == 1
 
         complaint_id = complaints.json()[0]["id"]
-        updated = client.patch(
-            f"/complaints/{complaint_id}",
-            headers={"Authorization": f"Bearer {admin_token}"},
-            json={
-                "status": "Resolved",
-                "department": "Maintenance",
-            },
-        )
-        assert updated.status_code == 200
-        assert updated.json()["status"] == "Resolved"
+        for next_status in ("In Progress", "Resolved"):
+            updated = client.patch(
+                f"/complaints/{complaint_id}",
+                headers={"Authorization": f"Bearer {admin_token}"},
+                json={
+                    "status": next_status,
+                    "department": "Maintenance",
+                },
+            )
+            assert updated.status_code == 200
+            assert updated.json()["status"] == next_status
 
 
 def test_admin_partial_updates_preserve_existing_values(isolated_database):
@@ -276,6 +277,7 @@ def test_students_can_only_edit_and_delete_their_own_complaints(isolated_databas
         assert client.patch(f"/complaints/{complaint_id}", headers=headers_two, json={
             "description": "Someone else is trying to change this complaint.",
         }).status_code == 403
+        assert client.get(f"/complaints/{complaint_id}", headers=headers_two).status_code == 403
         edited = client.patch(f"/complaints/{complaint_id}", headers=headers_one, json={
             "description": "The classroom lights are fixed now.",
         })
@@ -330,3 +332,51 @@ def test_failed_admin_registration_does_not_consume_organization_code(isolated_d
             "organization_code": "retryable-code",
         })
         assert registered.status_code == 200
+
+
+def test_invalid_registration_and_complaint_payloads_return_422(isolated_database):
+    with TestClient(app) as client:
+        invalid_registration = client.post("/auth/register", json={
+            "name": "A", "student_id": "TEST-422", "email": "bad-email",
+            "password": "short",
+        })
+        assert invalid_registration.status_code == 422
+        assert isinstance(invalid_registration.json()["detail"], list)
+
+        client.post("/auth/register", json={
+            "name": "Validation Student", "student_id": "TEST-VALID",
+            "email": "valid@example.com", "password": "Password123",
+        })
+        login = client.post("/auth/login", json={
+            "email": "valid@example.com", "password": "Password123",
+        })
+        headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+        invalid_complaint = client.post("/complaints", headers=headers, json={
+            "category": "Not_A_Real_Category", "description": "Too short",
+        })
+        assert invalid_complaint.status_code == 422
+        assert isinstance(invalid_complaint.json()["detail"], list)
+
+
+def test_student_cannot_use_admin_endpoints_or_change_admin_fields(isolated_database):
+    with TestClient(app) as client:
+        client.post("/auth/register", json={
+            "name": "RBAC Student", "student_id": "RBAC-001",
+            "email": "rbac@example.com", "password": "Password123",
+        })
+        login = client.post("/auth/login", json={
+            "email": "rbac@example.com", "password": "Password123",
+        })
+        headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+        assert client.get("/admin/complaints", headers=headers).status_code == 403
+        assert client.get("/admin/stats", headers=headers).status_code == 403
+
+        created = client.post("/complaints", headers=headers, json={
+            "category": "Electrical", "description": "The hallway lights are broken.",
+        })
+        complaint_id = created.json()["complaint_id"]
+        forbidden_update = client.patch(f"/complaints/{complaint_id}", headers=headers, json={
+            "status": "Resolved",
+        })
+        assert forbidden_update.status_code == 403

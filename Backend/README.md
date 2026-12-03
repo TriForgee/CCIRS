@@ -47,6 +47,25 @@ Open:
 - API docs: http://localhost:8000/docs
 - Health: http://localhost:8000/health
 
+## Validate complaint JSON
+
+The API schema can also validate a sample JSON payload from the command line:
+
+```powershell
+uv run python validate_complaint.py complaint.json
+```
+
+Example `complaint.json`:
+
+```json
+{
+  "category": "IT_Network",
+  "description": "Campus Wi-Fi is not working in the library."
+}
+```
+
+The JSON file must contain a valid `category` and a 10-to-500-character `description`, matching the API request contract.
+
 To access from another device, use `http://<server-ip>:8000/` and include that origin in `CCIRS_CORS_ORIGINS` if frontend and API use separate origins.
 
 ## Tests
@@ -55,6 +74,10 @@ To access from another device, use `http://<server-ip>:8000/` and include that o
 cd Backend
 uv run pytest
 ```
+
+## Day 8 baseline classifier
+
+Open `notebooks/03_baseline_classifier.ipynb` in VS Code or Jupyter and run all cells. It uses the cleaned complaint dataset and a fixed stratified 80/20 split. The initial baseline reached 0.8875 accuracy and 0.8879 macro F1 on 80 held-out examples. Re-run the notebook after changing the data or code; its new output is the current result. This notebook does not save a model artifact or connect predictions to the API; that is a later roadmap task.
 
 ## Database
 
