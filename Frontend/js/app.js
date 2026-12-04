@@ -753,7 +753,7 @@
               "</td>" +
               '<td data-label="Status"><div class="cell-actions">' +
               '<select class="status-select" aria-label="Status for complaint ' +
-              complaint.id +
+              escapeHtml(complaint.id) +
               '">' +
               ["Pending", "In Progress", "Resolved"]
                 .map(function (value) {
