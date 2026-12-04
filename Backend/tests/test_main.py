@@ -293,10 +293,10 @@ def test_admin_registration_requires_single_use_organization_code(isolated_datab
     with TestClient(app) as client:
         payload = {
             "name": "Registered Admin", "email": "new-admin@example.com",
-            "password": "AdminPassword123", "organization_code": "wrong-code",
+            "password": "AdminPassword123", "admin_code": "wrong-code",
         }
         assert client.post("/auth/admin/register", json=payload).status_code == 403
-        payload["organization_code"] = "test-org-code"
+        payload["admin_code"] = "test-org-code"
         assert client.post("/auth/admin/register", json=payload).status_code == 200
         payload["email"] = "second-admin@example.com"
         assert client.post("/auth/admin/register", json=payload).status_code == 403

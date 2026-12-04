@@ -85,6 +85,8 @@ SQLite is stored at `Backend/ccirs.db`. Tables are created automatically at star
 
 ## Admin registration codes
 
+The registration form sends the code as `admin_code`. The backend accepts that field and also accepts `organization_code` for existing API clients. The code is checked against a single-use hashed entry in SQLite.
+
 From the `Backend` directory, provision a registration code in the SQLite database:
 
 ```powershell

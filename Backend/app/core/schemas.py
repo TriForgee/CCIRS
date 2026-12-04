@@ -1,5 +1,5 @@
 from typing import Literal
-from pydantic import BaseModel, Field, EmailStr, field_validator, model_validator
+from pydantic import AliasChoices, BaseModel, Field, EmailStr, field_validator, model_validator
 
 Category = Literal[
     "IT_Network",
@@ -98,7 +98,11 @@ class AdminRegister(BaseModel):
     name: str = Field(min_length=2, max_length=100)
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
-    organization_code: str = Field(min_length=1, max_length=128)
+    organization_code: str = Field(
+        min_length=1,
+        max_length=128,
+        validation_alias=AliasChoices("admin_code", "organization_code"),
+    )
 
     @field_validator("name")
     @classmethod
