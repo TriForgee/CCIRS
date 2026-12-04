@@ -1,4 +1,14 @@
 {
     "liveServer.settings.port": 5501,
-    "python.terminal.useEnvFile": true
+    "python.terminal.useEnvFile": true,
+    "liveServer.settings.ignoreFiles": [
+        ".vscode/**",
+        "**/*.db",
+        "**/*.db-journal",
+        "**/*.sqlite",
+        "**/*.sqlite3",
+        "**/*.log",
+        "**/__pycache__/**",
+        "backend/**"
+    ]
 }

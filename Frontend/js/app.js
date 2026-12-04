@@ -356,7 +356,7 @@
       : { "Content-Type": "application/json" };
   }
 
-    function initStudentDashboard() {
+  function initStudentDashboard() {
     var table = document.querySelector(".data-table");
     var token = getToken();
     if (!token) {
@@ -576,9 +576,7 @@
       if (action === "delete") {
         if (
           !window.confirm(
-            "Are you sure you want to delete complaint #" +
-              complaint.id +
-              "?",
+            "Are you sure you want to delete complaint #" + complaint.id + "?",
           )
         ) {
           return;
@@ -1265,20 +1263,14 @@
             },
             body: JSON.stringify(body),
           })
-            .then(function (res) {
-              return res.json().then(function (data) {
-                return { status: res.status, data: data };
-              });
-            })
             .then(function (result) {
-              setLoading(submitButton, false);
-
               if (result.status === 201 || result.status === 200) {
                 showAlert(
                   alertBox,
                   "success",
-                  "Complaint submitted successfully.",
+                  "Complaint submitted successfully!",
                 );
+
                 document.getElementById("complaint-form").reset();
 
                 var counter = document.getElementById("description-count");
@@ -1288,6 +1280,7 @@
                   window.location.href = "student-dashboard.html";
                 }, 1000);
               } else if (result.status === 401) {
+                setLoading(submitButton, false);
                 showAlert(
                   alertBox,
                   "error",
@@ -1298,6 +1291,7 @@
                   window.location.href = "login.html";
                 }, 1200);
               } else {
+                setLoading(submitButton, false);
                 showAlert(
                   alertBox,
                   "error",
