@@ -1,8 +1,10 @@
 import sqlite3
 from getpass import getpass
 
-from app.database import create_admin
+from app.core.database import create_admin, create_tables
 from app.core.security import hash_password
+
+create_tables()
 
 name = input("Admin name: ")
 email = input("Admin email: ")

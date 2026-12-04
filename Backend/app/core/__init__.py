@@ -1,1 +1,1 @@
-"""Shared application configuration and security utilities."""
+"""Shared application infrastructure modules."""

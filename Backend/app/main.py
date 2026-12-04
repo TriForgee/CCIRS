@@ -1,38 +1,46 @@
-
+import os
 import sqlite3
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Depends, status
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
+import jwt  # pyright: ignore[reportMissingImports]
+from fastapi import FastAPI, HTTPException, Depends, Query, status  # pyright: ignore[reportMissingImports]
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials  # pyright: ignore[reportMissingImports]
+from fastapi.middleware.cors import CORSMiddleware  # pyright: ignore[reportMissingImports]
+from fastapi.staticfiles import StaticFiles  # pyright: ignore[reportMissingImports]
 
-from app.schemas import (
+from app.core.schemas import (
+    Category,
     ComplaintCreate,
+    ComplaintStatus,
     ComplaintStatusUpdate,
+    DepartmentName,
     UserRegister,
     UserLogin,
     AdminRegister,
+    ComplaintUpdate,
 )
-from app.database import (
+from app.core.database import (
     create_tables,
     create_user,
     get_user_by_email,
     add_complaint,
     get_complaint_by_id,
+    get_user_by_id,
     list_complaints,
     update_complaint,
-    update_complaint_details,
-    delete_pending_complaint,
-    create_admin,
+    get_complaint_stats,
+    delete_student_complaint,
+    update_student_complaint,
+    register_admin_with_organization_code,
 )
-from app.core.auth import create_access_token, decode_access_token
-from app.core.config import CORS_ORIGINS
 from app.core.security import hash_password, verify_password
+from app.core.auth import create_access_token, decode_access_token
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
+    del application
     create_tables()
     yield
 
@@ -43,10 +51,18 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+cors_origins = [
+    origin.strip()
+    for origin in os.getenv(
+        "CCIRS_CORS_ORIGINS",
+        "http://localhost:8000,http://127.0.0.1:8000",
+    ).split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=CORS_ORIGINS,
-    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
+    allow_origins=cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -62,6 +78,7 @@ def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication required",
+            headers={"WWW-Authenticate": "Bearer"},
         )
     token = credentials.credentials
 
@@ -70,16 +87,29 @@ def get_current_user(
 
         user_id = int(payload["sub"])
         role = payload["role"]
+        if role not in ("student", "admin"):
+            raise ValueError("Invalid role in access token")
+
+        db_user = get_user_by_id(user_id)
+        if db_user is None or db_user[5] != role:
+            raise ValueError("Token does not match an active user")
 
         return {
             "id": user_id,
             "role": role
         }
 
-    except Exception:
+    except (
+        jwt.PyJWTError,
+        KeyError,
+        TypeError,
+        ValueError,
+        OverflowError,
+    ):
         raise HTTPException(
             status_code=401,
-            detail="Invalid or expired token"
+            detail="Invalid or expired token",
+            headers={"WWW-Authenticate": "Bearer"}
         )
 
 
@@ -93,6 +123,12 @@ def create_complaint(
     complaint: ComplaintCreate,
     current_user: dict = Depends(get_current_user)
 ):
+    if current_user["role"] != "student":
+        raise HTTPException(
+            status_code=403,
+            detail="Only students can create complaints"
+        )
+
     try:
         complaint_id = add_complaint(
             current_user["id"],
@@ -116,9 +152,23 @@ def create_complaint(
 
 
 @app.get("/complaints")
-def get_complaints(current_user: dict = Depends(get_current_user)):
+def get_complaints(
+    category: Category | None = None,
+    status_filter: ComplaintStatus | None = Query(default=None, alias="status"),
+    department: DepartmentName | None = None,
+    search: str | None = Query(default=None, max_length=100),
+    sort: Literal["newest", "oldest"] = "newest",
+    current_user: dict = Depends(get_current_user),
+):
     student_id = None if current_user["role"] == "admin" else current_user["id"]
-    rows = list_complaints(student_id)
+    rows = list_complaints(
+        student_id,
+        category=category,
+        status=status_filter,
+        department=department,
+        search=search,
+        sort=sort,
+    )
     return [
         {
             "id": row[0],
@@ -134,94 +184,143 @@ def get_complaints(current_user: dict = Depends(get_current_user)):
     ]
 
 
-@app.patch("/complaints/{complaint_id}")
-def edit_complaint(
-    complaint_id: int,
-    update: ComplaintStatusUpdate,
+@app.get("/complaints/me")
+def get_my_complaints(current_user: dict = Depends(get_current_user)):
+    if current_user["role"] != "student":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This endpoint is for students",
+        )
+
+    rows = list_complaints(current_user["id"])
+    return [
+        {
+            "id": row[0],
+            "student_id": row[2],
+            "category": row[3],
+            "description": row[4],
+            "created_at": row[5],
+            "department": row[6],
+            "status": row[7],
+            "updated_at": row[8],
+        }
+        for row in rows
+    ]
+
+
+@app.get("/admin/complaints")
+def admin_list_complaints(
+    category: Category | None = None,
+    status_filter: ComplaintStatus | None = Query(default=None, alias="status"),
+    department: DepartmentName | None = None,
+    search: str | None = Query(default=None, max_length=100),
+    sort: Literal["newest", "oldest"] = "newest",
     current_user: dict = Depends(get_current_user),
 ):
     if current_user["role"] != "admin":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only administrators can update complaints",
+            detail="Only administrators can view all complaints",
         )
 
-    if get_complaint_by_id(complaint_id) is None:
+    rows = list_complaints(
+        category=category,
+        status=status_filter,
+        department=department,
+        search=search,
+        sort=sort,
+    )
+    return [
+        {
+            "id": row[0],
+            "student_id": row[2],
+            "category": row[3],
+            "description": row[4],
+            "created_at": row[5],
+            "department": row[6],
+            "status": row[7],
+            "updated_at": row[8],
+        }
+        for row in rows
+    ]
+
+
+@app.get("/admin/stats")
+def admin_complaint_stats(current_user: dict = Depends(get_current_user)):
+    if current_user["role"] != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only administrators can view complaint statistics",
+        )
+
+    return get_complaint_stats()
+
+
+@app.patch("/admin/complaints/{complaint_id}")
+@app.patch("/complaints/{complaint_id}")
+def edit_complaint(
+    complaint_id: int,
+    update: ComplaintUpdate,
+    current_user: dict = Depends(get_current_user),
+):
+    complaint = get_complaint_by_id(complaint_id)
+    if complaint is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Complaint not found",
         )
 
-    updated = update_complaint(
-        complaint_id,
-        status=update.status,
-        department=update.department,
-    )
+    if current_user["role"] == "student":
+        if update.status is not None or update.department is not None:
+            raise HTTPException(status_code=403, detail="Students can only edit category and description")
+        if complaint[1] != current_user["id"]:
+            raise HTTPException(status_code=403, detail="You can only edit your own complaints")
+        updated = update_student_complaint(
+            complaint_id, current_user["id"], update.category, update.description
+        )
+    else:
+        if update.category is not None or update.description is not None:
+            raise HTTPException(status_code=403, detail="Admins can only update status and department here")
+        updated = update_complaint(complaint_id, status=update.status, department=update.department)
+
     if not updated:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Complaint could not be updated",
         )
 
-    return {
-        "id": complaint_id,
-        "status": update.status,
-        "department": update.department,
-        "message": "Complaint updated successfully",
-    }
-
-
-@app.put("/complaints/{complaint_id}")
-def edit_student_complaint(
-    complaint_id: int,
-    complaint: ComplaintCreate,
-    current_user: dict = Depends(get_current_user),
-):
-    if current_user["role"] != "student":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only students can edit their own complaints",
-        )
-
-    updated = update_complaint_details(
-        complaint_id,
-        current_user["id"],
-        complaint.category,
-        complaint.description,
-    )
-    if not updated:
+    complaint = get_complaint_by_id(complaint_id)
+    if complaint is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Complaint not found or it is no longer pending",
+            detail="Complaint not found",
         )
-
     return {
         "id": complaint_id,
-        "category": complaint.category,
-        "description": complaint.description,
+        "category": complaint[2],
+        "description": complaint[3],
+        "status": complaint[5],
+        "department": complaint[4],
+        "updated_at": complaint[7],
         "message": "Complaint updated successfully",
     }
 
 
 @app.delete("/complaints/{complaint_id}")
-def delete_student_complaint(
+def delete_complaint(
     complaint_id: int,
     current_user: dict = Depends(get_current_user),
 ):
     if current_user["role"] != "student":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only students can delete their own complaints",
-        )
-
-    deleted = delete_pending_complaint(complaint_id, current_user["id"])
-    if not deleted:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Complaint not found or it is no longer pending",
-        )
-
-    return {"message": "Complaint deleted successfully"}
+        raise HTTPException(status_code=403, detail="Only students can delete complaints")
+    complaint = get_complaint_by_id(complaint_id)
+    if complaint is None:
+        raise HTTPException(status_code=404, detail="Complaint not found")
+    if complaint[1] != current_user["id"]:
+        raise HTTPException(status_code=403, detail="You can only delete your own complaints")
+    if not delete_student_complaint(complaint_id, current_user["id"]):
+        raise HTTPException(status_code=404, detail="Complaint not found")
+    return {"message": "Complaint deleted successfully", "complaint_id": complaint_id}
 
 
 @app.post("/auth/register")
@@ -246,34 +345,19 @@ def register_user(user: UserRegister):
 
 
 @app.post("/auth/admin/register")
-def register_admin(user: AdminRegister):
-    import os
-
-    configured_code = os.getenv("CCIRS_ADMIN_CODE")
-    if not configured_code:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Admin registration is not configured",
-        )
-    if user.admin_code != configured_code:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Invalid admin access code",
-        )
-
+def register_admin(admin: AdminRegister):
     try:
-        create_admin(
-            user.name,
-            user.email,
-            hash_password(user.password),
+        registered = register_admin_with_organization_code(
+            admin.name,
+            admin.email,
+            hash_password(admin.password),
+            admin.organization_code,
         )
     except sqlite3.IntegrityError:
-        raise HTTPException(
-            status_code=409,
-            detail="An account with this email already exists",
-        )
-
-    return {"message": "Admin account created successfully"}
+        raise HTTPException(status_code=409, detail="An account with this email already exists")
+    if not registered:
+        raise HTTPException(status_code=403, detail="Invalid or already-used organization code")
+    return {"message": "Admin registered successfully"}
 
 
 @app.post("/auth/login")
@@ -328,7 +412,7 @@ def get_complaint(
 
     return {
         "id": complaint[0],
-        "student_id": complaint[1],
+        "student_id": complaint[8],
         "category": complaint[2],
         "description": complaint[3],
         "department": complaint[4],

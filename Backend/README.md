@@ -30,7 +30,7 @@ uv sync
 Copy-Item .env.example .env
 ```
 
-Edit `.env` and replace `CCIRS_SECRET_KEY` with a secret value. The `.env` file is ignored by Git and must not contain real credentials in version control.
+Edit `.env` and set a secret `CCIRS_SECRET_KEY`. The `.env` file is ignored by Git and must not be committed or shared publicly.
 
 ## Run
 
@@ -47,7 +47,24 @@ Open:
 - API docs: http://localhost:8000/docs
 - Health: http://localhost:8000/health
 
-If you serve the frontend separately with VS Code Live Server, keep the backend running on port 8000. Localhost and 127.0.0.1 frontend origins are supported.
+## Validate complaint JSON
+
+The API schema can also validate a sample JSON payload from the command line:
+
+```powershell
+uv run python validate_complaint.py complaint.json
+```
+
+Example `complaint.json`:
+
+```json
+{
+  "category": "IT_Network",
+  "description": "Campus Wi-Fi is not working in the library."
+}
+```
+
+The JSON file must contain a valid `category` and a 10-to-500-character `description`, matching the API request contract.
 
 To access from another device, use `http://<server-ip>:8000/` and include that origin in `CCIRS_CORS_ORIGINS` if frontend and API use separate origins.
 
@@ -58,74 +75,25 @@ cd Backend
 uv run pytest
 ```
 
+## Day 8 baseline classifier
+
+Open `notebooks/03_baseline_classifier.ipynb` in VS Code or Jupyter and run all cells. It uses the cleaned complaint dataset and a fixed stratified 80/20 split. The initial baseline reached 0.8875 accuracy and 0.8879 macro F1 on 80 held-out examples. Re-run the notebook after changing the data or code; its new output is the current result. This notebook does not save a model artifact or connect predictions to the API; that is a later roadmap task.
+
 ## Database
 
 SQLite is stored at `Backend/ccirs.db`. Tables are created automatically at startup. Existing database data is preserved.
 
-## Backend structure
+## Admin registration codes
 
-```text
-Backend/
-|-- app/
-|   |-- core/
-|   |   |-- __init__.py
-|   |   |-- auth.py
-|   |   |-- config.py
-|   |   `-- security.py
-|   |-- __init__.py
-|   |-- database.py
-|   |-- main.py
-|   `-- schemas.py
-|-- data/
-|   |-- cleaned_complaints.csv
-|   `-- complaints.csv
-|-- tests/
-|   |-- test_auth.py
-|   |-- test_main.py
-|   |-- test_schema.py
-|   `-- test_security.py
-|-- clean_data.py
-|-- create_admin.py
-|-- inspect_data.py
-|-- prepare_data.py
-|-- visualize_data.py
-|-- .env.example
-|-- .gitignore
-|-- pyproject.toml
-|-- requirements.txt
-`-- uv.lock
+The registration form sends the code as `admin_code`. The backend accepts that field and also accepts `organization_code` for existing API clients. The code is checked against a single-use hashed entry in SQLite.
+
+From the `Backend` directory, provision a registration code in the SQLite database:
+
+```powershell
+uv run python create_organization_code.py
 ```
 
-### Core files
-
-- `app/core/__init__.py` marks `core` as a Python package for shared application-level utilities.
-- `app/core/config.py` loads `.env` values and provides the JWT secret, token lifetime, signing algorithm, and allowed CORS origins.
-- `app/core/auth.py` creates and validates JWT access tokens using the shared settings.
-- `app/core/security.py` hashes passwords and verifies submitted passwords.
-
-### Application files
-
-- `app/__init__.py` marks the main application directory as a Python package.
-- `app/main.py` creates the FastAPI application, configures CORS and startup, and defines health, authentication, and complaint API endpoints. It also serves the `Frontend/` directory when available.
-- `app/database.py` creates and accesses the SQLite tables for users, departments, categories, and complaints.
-- `app/schemas.py` defines and validates the data accepted by API endpoints with Pydantic.
-- `create_admin.py` interactively creates an administrator account and stores only its password hash.
-
-### Supporting files
-
-- `tests/test_main.py` checks the health endpoint, CORS, registration/login, complaint access, and administrator updates.
-- `tests/test_auth.py` and `tests/test_security.py` are small manual examples for token and password helper use.
-- `tests/test_schema.py` demonstrates valid and invalid complaint input validation.
-- `clean_data.py` removes blank/duplicate complaint rows and writes `data/cleaned_complaints.csv`.
-- `inspect_data.py` prints a quick summary of the raw complaint dataset.
-- `prepare_data.py` splits the cleaned data into training and testing sets for model work.
-- `visualize_data.py` plots complaint counts by category.
-- `data/complaints.csv` is the input complaint dataset; `data/cleaned_complaints.csv` is its cleaned output.
-- `.env.example` lists supported local environment variables; copy it to `.env` and set a private JWT secret.
-- `.gitignore` excludes local secrets, generated database files, and Python/build artifacts from Git.
-- `pyproject.toml` defines package metadata, runtime dependencies, and development dependencies for `uv`.
-- `requirements.txt` lists Python packages for pip-based setup.
-- `uv.lock` pins the resolved dependency versions used by `uv sync`.
+The command prints a randomly generated code once. Share it with the intended tester through a private channel; do not commit it. The database stores only its hash, and each code is consumed atomically after one successful admin registration. A failed registration does not consume the code. Run the command against the same backend database the frontend is using.
 
 ## Project Description
 
@@ -144,7 +112,8 @@ The system aims to provide a simple, organized, and secure way to submit, track,
 ## Main Features
 
 - Student registration and login
-- Complaint submission
+- Complaint submission and student-owned complaint editing/deletion
+- Admin registration protected by an organization code
 - Complaint tracking
 - Admin dashboard
 - Complaint status management
