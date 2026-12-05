@@ -224,3 +224,7 @@ __marimo__/
 
 # Database
 ccirs.db
+
+# Vercel project credentials and local deployment output
+.vercel
+.env*
