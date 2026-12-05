@@ -32,13 +32,26 @@ def test_registration_text_is_trimmed_and_email_is_normalized():
     registration = UserRegister(
         name="  Test Student  ",
         student_id="  TEST-2  ",
+        department="Computer Science",
         email="  STUDENT@example.com  ",
         password="Password123",
     )
 
     assert registration.name == "Test Student"
     assert registration.student_id == "TEST-2"
+    assert registration.department == "Computer Science"
     assert str(registration.email) == "student@example.com"
+
+
+def test_registration_rejects_unknown_student_department():
+    with pytest.raises(ValidationError):
+        UserRegister(
+            name="Test Student",
+            student_id="TEST-3",
+            department="Maintenance",
+            email="student@example.com",
+            password="Password123",
+        )
 
 
 def test_json_validation_script_uses_the_api_schema(tmp_path):

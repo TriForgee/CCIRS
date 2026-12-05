@@ -123,19 +123,14 @@
             </div>
             <div class="field">
               <label for="department">Department</label>
-              <input
+              <select
                 id="department"
                 name="department"
-                type="text"
-                autocomplete="off"
                 required
-                minlength="3"
-                maxlength="20"
-                aria-describedby="department-hint department-error"
-              />
-              <p class="field-hint" id="department-hint">
-                Enter your department name.
-              </p>
+                data-options="studentDepartments"
+                data-placeholder="Select your department"
+                aria-describedby="department-error"
+              ></select>
               <p class="field-error" id="department-error" hidden></p>
             </div>
             <div class="field">

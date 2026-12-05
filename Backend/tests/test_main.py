@@ -27,11 +27,19 @@ def test_register_login_complaint_and_authorization(isolated_database):
             json={
                 "name": "Test Student",
                 "student_id": "TEST-001",
+                "department": "Computer Science",
                 "email": "student@example.com",
                 "password": "Password123",
             },
         )
         assert registration.status_code == 201
+        connection = database.get_connection()
+        stored_department = connection.execute(
+            "SELECT department FROM User WHERE email = ?",
+            ("student@example.com",),
+        ).fetchone()[0]
+        connection.close()
+        assert stored_department == "Computer Science"
 
         login = client.post(
             "/auth/login",
@@ -124,6 +132,7 @@ def test_admin_can_list_and_update_complaints(isolated_database):
             json={
                 "name": "Admin Test Student",
                 "student_id": "ADMIN-TEST",
+                "department": "Computer Software Engineering",
                 "email": "admin-test-student@example.com",
                 "password": "Password123",
             },
@@ -221,6 +230,7 @@ def test_admin_partial_updates_preserve_existing_values(isolated_database):
             json={
                 "name": "Partial Update Student",
                 "student_id": "PARTIAL-001",
+                "department": "Computer Science",
                 "email": "partial@example.com",
                 "password": "Password123",
             },
@@ -291,6 +301,7 @@ def test_students_can_only_edit_and_delete_their_own_complaints(isolated_databas
             email = f"{suffix}@example.com"
             assert client.post("/auth/register", json={
                 "name": f"Student {suffix}", "student_id": suffix,
+                "department": "Computer Science",
                 "email": email, "password": "Password123",
             }).status_code == 201
             login = client.post("/auth/login", json={"email": email, "password": "Password123"})
@@ -384,6 +395,7 @@ def test_invalid_registration_and_complaint_payloads_return_422(isolated_databas
 
         client.post("/auth/register", json={
             "name": "Validation Student", "student_id": "TEST-VALID",
+            "department": "Telecommunication",
             "email": "valid@example.com", "password": "Password123",
         })
         login = client.post("/auth/login", json={
@@ -402,6 +414,7 @@ def test_student_cannot_use_admin_endpoints_or_change_admin_fields(isolated_data
     with TestClient(app) as client:
         client.post("/auth/register", json={
             "name": "RBAC Student", "student_id": "RBAC-001",
+            "department": "Electric Engineering",
             "email": "rbac@example.com", "password": "Password123",
         })
         login = client.post("/auth/login", json={
@@ -441,12 +454,14 @@ def test_student_cannot_view_another_students_complaint(isolated_database):
         client.post("/auth/register", json={
             "name": "Student One",
             "student_id": "IDOR-001",
+            "department": "Civic Engineering",
             "email": "student1@example.com",
             "password": "Password123",
         })
         client.post("/auth/register", json={
             "name": "Student Two",
             "student_id": "IDOR-002",
+            "department": "NSH",
             "email": "student2@example.com",
             "password": "Password123",
         })

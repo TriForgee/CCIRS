@@ -32,6 +32,15 @@
     "IT Services",
     "Student Affairs",
   ];
+  var STUDENT_DEPARTMENTS = [
+    "Computer Software Engineering",
+    "Computer Science",
+    "Telecommunication",
+    "Electric Engineering",
+    "Civic Engineering",
+    "NSH",
+    "Artifical Intelligent",
+  ];
   var STATUSES = ["Pending", "In Progress", "Resolved"];
 
   /* ---------- API Config ---------- */
@@ -231,6 +240,7 @@
     var lists = {
       categories: CATEGORIES,
       departments: DEPARTMENTS,
+      studentDepartments: STUDENT_DEPARTMENTS,
       statuses: STATUSES,
     };
     document
@@ -1198,6 +1208,7 @@
             "Student ID can use letters, numbers and dashes (3 to 20 characters).",
           ),
         ],
+        department: [Check.required("Department")],
         email: [
           Check.required("Email"),
           Check.pattern(
@@ -1252,6 +1263,7 @@
           var body = {
             name: document.getElementById("name").value.trim(),
             student_id: document.getElementById("student-id").value.trim(),
+            department: document.getElementById("department").value,
             email: document.getElementById("email").value.trim(),
             password: document.getElementById("password").value,
           };

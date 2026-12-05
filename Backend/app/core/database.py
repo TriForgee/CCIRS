@@ -142,7 +142,7 @@ def add_complaint(student_id, category, description):
         connection.close()
 
 
-def create_user(name, student_id, email, hashed_password):
+def create_user(name, student_id, email, hashed_password, department=None):
     name = name.strip()
     student_id = student_id.strip()
     email = email.strip().lower()
@@ -153,10 +153,10 @@ def create_user(name, student_id, email, hashed_password):
 
         cursor.execute(
             """
-            INSERT INTO User (name, student_id, email, hashed_password, role)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO User (name, student_id, email, hashed_password, role, department)
+            VALUES (?, ?, ?, ?, ?, ?)
             """,
-            (name, student_id, email, hashed_password, "student")
+            (name, student_id, email, hashed_password, "student", department)
         )
 
         connection.commit()

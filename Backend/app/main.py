@@ -400,7 +400,8 @@ def register_user(user: UserRegister):
             user.name,
             user.student_id,
             user.email,
-            hashed_password
+            hashed_password,
+            user.department,
         )
 
     except sqlite3.IntegrityError:
