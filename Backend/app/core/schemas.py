@@ -33,6 +33,24 @@ class ComplaintCreate(BaseModel):
             raise ValueError("Complaint description must contain at least 10 characters")
         return value
 
+
+class CategoryPredictionRequest(BaseModel):
+    description: str = Field(min_length=10, max_length=500)
+
+    @field_validator("description")
+    @classmethod
+    def validate_description(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 10:
+            raise ValueError("Complaint description must contain at least 10 characters")
+        return value
+
+
+class CategoryPredictionResponse(BaseModel):
+    suggested_category: Category
+    confidence: float = Field(ge=0, le=1)
+    advisory_only: Literal[True] = True
+
 class UserRegister(BaseModel):
     name: str = Field(min_length=2, max_length=100)
     student_id: str = Field(min_length=1, max_length=50)

@@ -75,9 +75,13 @@ cd Backend
 uv run pytest
 ```
 
-## Day 8 baseline classifier
+## Complaint category suggestion (Days 9–10)
 
-Open `notebooks/03_baseline_classifier.ipynb` in VS Code or Jupyter and run all cells. It uses the cleaned complaint dataset and a fixed stratified 80/20 split. The initial baseline reached 0.8875 accuracy and 0.8879 macro F1 on 80 held-out examples. Re-run the notebook after changing the data or code; its new output is the current result. This notebook does not save a model artifact or connect predictions to the API; that is a later roadmap task.
+Open `notebooks/04_tuned_classifier.ipynb` in VS Code or Jupyter and run all cells to tune the TF-IDF + Logistic Regression pipeline, inspect held-out accuracy and per-category F1, scan common personal-data patterns, and write `artifacts/complaint_classifier.joblib`. On the current 400-row dataset, the recorded held-out accuracy is 0.8875 and macro F1 is 0.8878. Re-run the notebook after changing the data or model; the new output is authoritative. A team member should review the data and privacy scan before relying on privacy approval.
+
+FastAPI loads this trusted model file during startup. If the artifact is missing, the API intentionally fails to start rather than silently returning unusable predictions. The authenticated `POST /predict-category` endpoint accepts `{"description": "..."}` and returns `suggested_category`, `confidence`, and `advisory_only: true`. It does not create or change a complaint. The student can choose whether to apply the suggestion; complaint submission still sends the selected category through `POST /complaints`.
+
+`notebooks/03_baseline_classifier.ipynb` documents the Day 8 baseline for comparison.
 
 ## Database
 

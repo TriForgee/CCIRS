@@ -12,6 +12,53 @@ def test_health_check():
     assert health_check() == {"status": "healthy"}
 
 
+def test_category_prediction_requires_auth_and_does_not_create_complaint(isolated_database):
+    with TestClient(app) as client:
+        unauthorized = client.post(
+            "/predict-category",
+            json={"description": "The classroom projector is not turning on."},
+        )
+        assert unauthorized.status_code == 401
+
+        assert client.post("/auth/register", json={
+            "name": "Prediction Student", "student_id": "PRED-001",
+            "email": "prediction@example.com", "password": "Password123",
+        }).status_code == 200
+        login = client.post("/auth/login", json={
+            "email": "prediction@example.com", "password": "Password123",
+        })
+        headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+        before = database.list_complaints(1)
+        response = client.post(
+            "/predict-category",
+            headers=headers,
+            json={"description": "The classroom projector is not turning on."},
+        )
+        after = database.list_complaints(1)
+
+        assert response.status_code == 200
+        assert response.json()["suggested_category"] == "Classroom_Equipment"
+        assert 0 <= response.json()["confidence"] <= 1
+        assert response.json()["advisory_only"] is True
+        assert before == after == []
+
+
+def test_category_prediction_rejects_invalid_description(isolated_database):
+    with TestClient(app) as client:
+        assert client.post("/auth/register", json={
+            "name": "Validation Student", "student_id": "PRED-422",
+            "email": "prediction-validation@example.com", "password": "Password123",
+        }).status_code == 200
+        login = client.post("/auth/login", json={
+            "email": "prediction-validation@example.com", "password": "Password123",
+        })
+        headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+        assert client.post(
+            "/predict-category", headers=headers, json={"description": "Short"}
+        ).status_code == 422
+
+
 @pytest.fixture
 def isolated_database(tmp_path, monkeypatch):
     database_path = tmp_path / "test.db"

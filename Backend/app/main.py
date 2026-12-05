@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Literal
 
 import jwt  # pyright: ignore[reportMissingImports]
-from fastapi import FastAPI, HTTPException, Depends, Query, status  # pyright: ignore[reportMissingImports]
+from fastapi import FastAPI, HTTPException, Depends, Query, Request, status  # pyright: ignore[reportMissingImports]
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials  # pyright: ignore[reportMissingImports]
 from fastapi.middleware.cors import CORSMiddleware  # pyright: ignore[reportMissingImports]
 from fastapi.staticfiles import StaticFiles  # pyright: ignore[reportMissingImports]
@@ -20,6 +20,8 @@ from app.core.schemas import (
     UserLogin,
     AdminRegister,
     ComplaintUpdate,
+    CategoryPredictionRequest,
+    CategoryPredictionResponse,
 )
 from app.core.database import (
     create_tables,
@@ -37,12 +39,14 @@ from app.core.database import (
 )
 from app.core.security import hash_password, verify_password
 from app.core.auth import create_access_token, decode_access_token
+from app.core.predictor import load_classifier, predict_category as run_category_prediction
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
-    del application
     create_tables()
+    application.state.category_classifier = load_classifier()
     yield
+    del application.state.category_classifier
 
 
 app = FastAPI(
@@ -116,6 +120,25 @@ def get_current_user(
 @app.get("/health")
 def health_check():
     return {"status": "healthy"}
+
+
+@app.post("/predict-category", response_model=CategoryPredictionResponse)
+def predict_complaint_category(
+    prediction: CategoryPredictionRequest,
+    request: Request,
+    current_user: dict = Depends(get_current_user),
+):
+    # Authentication is required, but prediction does not use or mutate user data.
+    del current_user
+    category, confidence = run_category_prediction(
+        request.app.state.category_classifier,
+        prediction.description,
+    )
+    return {
+        "suggested_category": category,
+        "confidence": confidence,
+        "advisory_only": True,
+    }
 
 
 @app.post("/complaints")

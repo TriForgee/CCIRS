@@ -97,6 +97,7 @@ dependencies = [
     { name = "email-validator" },
     { name = "fastapi" },
     { name = "httpx" },
+    { name = "joblib" },
     { name = "matplotlib" },
     { name = "pandas" },
     { name = "pwdlib", extra = ["argon2"] },
