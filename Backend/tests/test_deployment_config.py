@@ -22,6 +22,9 @@ def test_postgres_adapter_converts_qmarks_and_quotes_reserved_user_table():
     assert raw_cursor.query == 'SELECT * FROM "User" WHERE email = %s'
     assert raw_cursor.parameters == ("student@example.com",)
 
+    cursor.execute('INSERT INTO "User" (email) VALUES (?)', ("student@example.com",))
+    assert raw_cursor.query == 'INSERT INTO "User" (email) VALUES (%s)'
+
 
 def test_postgres_schema_uses_portable_ids_and_quoted_user_table(monkeypatch):
     class RecordingConnection:

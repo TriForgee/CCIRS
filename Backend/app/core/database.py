@@ -87,7 +87,12 @@ class _ConnectionAdapter:
 def _prepare_postgres_query(query):
     # The application uses the SQLite table name `User`; quote it for PostgreSQL,
     # where USER is a reserved keyword. All query parameters use qmark notation.
-    query = re.sub(r"\bUser\b", '"User"', query, flags=re.IGNORECASE)
+    query = re.sub(
+        r"(?<![\"'])\bUser\b(?![\"'])",
+        '"User"',
+        query,
+        flags=re.IGNORECASE,
+    )
     return query.replace("?", "%s")
 
 
