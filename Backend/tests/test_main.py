@@ -380,3 +380,64 @@ def test_student_cannot_use_admin_endpoints_or_change_admin_fields(isolated_data
             "status": "Resolved",
         })
         assert forbidden_update.status_code == 403
+
+
+def test_local_frontend_dev_server_is_allowed_by_cors():
+    with TestClient(app) as client:
+        response = client.options(
+            "/auth/register",
+            headers={
+                "Origin": "http://localhost:5500",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "content-type",
+            },
+        )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "http://localhost:5500"
+
+
+def test_student_cannot_view_another_students_complaint(isolated_database):
+    with TestClient(app) as client:
+        client.post("/auth/register", json={
+            "name": "Student One",
+            "student_id": "IDOR-001",
+            "email": "student1@example.com",
+            "password": "Password123",
+        })
+        client.post("/auth/register", json={
+            "name": "Student Two",
+            "student_id": "IDOR-002",
+            "email": "student2@example.com",
+            "password": "Password123",
+        })
+
+        login1 = client.post("/auth/login", json={
+            "email": "student1@example.com",
+            "password": "Password123",
+        })
+        login2 = client.post("/auth/login", json={
+            "email": "student2@example.com",
+            "password": "Password123",
+        })
+
+        token1 = login1.json()["access_token"]
+        token2 = login2.json()["access_token"]
+
+        complaint = client.post(
+            "/complaints",
+            headers={"Authorization": f"Bearer {token1}"},
+            json={
+                "category": "IT_Network",
+                "description": "My internet is not working.",
+            },
+        )
+        assert complaint.status_code == 200
+
+        complaint_id = complaint.json()["complaint_id"]
+
+        response = client.get(
+            f"/complaints/{complaint_id}",
+            headers={"Authorization": f"Bearer {token2}"},
+        )
+        assert response.status_code == 403
