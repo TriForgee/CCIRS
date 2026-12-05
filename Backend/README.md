@@ -122,6 +122,22 @@ docker build -f Backend/Dockerfile -t ccirs-backend .
 
 Configure `CCIRS_ENV=production`, `CCIRS_SECRET_KEY`, `DATABASE_URL`, and `CCIRS_CORS_ORIGINS` in the hosting provider's secret/environment settings. Do not put production secrets in Git or in the image. Expose port `8000`, configure the host health check to call `/health`, and ensure the host can reach the managed PostgreSQL service. Enable the provider's HTTPS endpoint and use the public HTTPS URL for the browser app. The API loads the `.joblib` artifact from the image at startup.
 
+### Deploy the backend on Vercel
+
+Vercel runs this FastAPI application as a Python Function; it does not use `Backend/Dockerfile`. Create a Vercel project from this repository and set its **Root Directory** to `Backend`. Vercel detects Python 3.12 from `pyproject.toml` and the FastAPI app at `app/main.py`. `vercel.json` explicitly includes the trained classifier file required during startup.
+
+Create a PostgreSQL database through a Vercel Marketplace provider such as Neon, then connect it to the project. Use its pooled PostgreSQL connection string for `DATABASE_URL`, and set these Production environment variables in Vercel:
+
+- `CCIRS_ENV=production`
+- `CCIRS_SECRET_KEY` to a unique random value of at least 32 characters (generate locally with `uv run python -c "import secrets; print(secrets.token_urlsafe(48))"`; enter it directly in Vercel and do not commit it)
+- `DATABASE_URL` to the provider's pooled PostgreSQL URL
+- `CCIRS_DB_POOL_SIZE=1` to keep each serverless instance's connection pool small
+- `CCIRS_CORS_ORIGINS` to the exact deployed frontend origin, with no trailing slash
+
+If existing SQLite users or complaints should be retained, back up and migrate `ccirs.db` to the empty PostgreSQL database before relying on the deployment; use the migration steps above. If no existing records need to be retained, the API creates empty tables on startup. After deployment, check `https://<deployment-domain>/health`, `/docs`, and the authenticated `/predict-category` endpoint, then run the smoke and load checks above.
+
+Vercel Hobby is free for personal, non-commercial projects. Its Git integration does not support private repositories owned by a GitHub organization; for this repository, deploy from the local `Backend` directory with the Vercel CLI, or use an account/plan that can connect the organization repository. The CLI still requires an authorized Vercel account login. See Vercel's [Git deployment limits](https://vercel.com/docs/git) and [CLI deployment guide](https://vercel.com/docs/projects/deploy-from-cli).
+
 ### Live smoke test and release checklist
 
 Set a dedicated test student's credentials as environment variables; the smoke script does not create, edit, or delete complaints:
