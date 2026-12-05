@@ -356,6 +356,46 @@
       : { "Content-Type": "application/json" };
   }
 
+  function apiFetch(path, options) {
+    var requestOptions = options ? Object.assign({}, options) : {};
+    requestOptions.headers = Object.assign(
+      {},
+      { "Content-Type": "application/json" },
+      requestOptions.headers || {},
+    );
+
+    return fetch(path, requestOptions)
+      .then(function (response) {
+        return response
+          .text()
+          .then(function (text) {
+            var data = null;
+            try {
+              data = text ? JSON.parse(text) : null;
+            } catch (_error) {
+              data = { detail: "The server returned an invalid response." };
+            }
+            if (response.status === 401) {
+              clearToken();
+              var role = getRole();
+              window.setTimeout(function () {
+                window.location.href =
+                  role === "admin" ? "admin-login.html" : "login.html";
+              }, 50);
+            }
+            return {
+              ok: response.ok,
+              status: response.status,
+              data: data,
+              detail: data && data.detail,
+              json: function () {
+                return Promise.resolve(data);
+              },
+            };
+          });
+      });
+  }
+
   function initStudentDashboard() {
     var table = document.querySelector(".data-table");
     var token = getToken();
@@ -505,7 +545,7 @@
 
         setLoading(editSubmitBtn, true, "Saving...");
 
-        fetch(API_BASE + "/complaints/" + currentId, {
+        apiFetch(API_BASE + "/complaints/" + currentId, {
           method: "PUT",
           headers: authHeaders(token),
           body: JSON.stringify(body),
@@ -586,7 +626,7 @@
         button.disabled = true;
         button.textContent = "Deleting...";
 
-        fetch(API_BASE + "/complaints/" + complaint.id, {
+        apiFetch(API_BASE + "/complaints/" + complaint.id, {
           method: "DELETE",
           headers: authHeaders(token),
         })
@@ -636,7 +676,7 @@
       }
     });
 
-    fetch(API_BASE + "/complaints", { headers: authHeaders(token) })
+    apiFetch(API_BASE + "/complaints", { headers: authHeaders(token) })
       .then(function (response) {
         return response.json().then(function (data) {
           return { status: response.status, data: data };
@@ -729,7 +769,7 @@
     }
 
     function loadStats() {
-      fetch(API_BASE + "/admin/stats", { headers: authHeaders(token) })
+      apiFetch(API_BASE + "/admin/stats", { headers: authHeaders(token) })
         .then(function (response) {
           return response.json().then(function (data) {
             return { status: response.status, data: data };
@@ -872,7 +912,7 @@
           var update = { status: newStatus };
           if (newDepartment) update.department = newDepartment;
 
-          fetch(API_BASE + "/admin/complaints/" + complaintId, {
+          apiFetch(API_BASE + "/admin/complaints/" + complaintId, {
             method: "PATCH",
             headers: authHeaders(token),
             body: JSON.stringify(update),
@@ -928,7 +968,7 @@
       hideAlert(alertBox);
       var queryString = params.toString();
       if (resultCount) resultCount.textContent = "Loading complaints...";
-      fetch(
+      apiFetch(
         API_BASE +
           "/admin/complaints" +
           (queryString ? "?" + queryString : ""),
@@ -1019,7 +1059,7 @@
           password: document.getElementById("password").value,
         };
 
-        fetch(API_BASE + "/auth/login", {
+        apiFetch(API_BASE + "/auth/login", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
@@ -1154,7 +1194,7 @@
             password: document.getElementById("password").value,
           };
 
-          fetch(API_BASE + "/auth/register", {
+          apiFetch(API_BASE + "/auth/register", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(body),
@@ -1273,7 +1313,7 @@
             password: document.getElementById("password").value,
           };
 
-          fetch(API_BASE + "/auth/admin/register", {
+          apiFetch(API_BASE + "/auth/admin/register", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(body),
@@ -1362,7 +1402,7 @@
             description: document.getElementById("description").value.trim(),
           };
 
-          fetch(API_BASE + "/complaints", {
+          apiFetch(API_BASE + "/complaints", {
             method: "POST",
             headers: {
               "Content-Type": "application/json",

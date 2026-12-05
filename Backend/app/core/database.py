@@ -1,10 +1,19 @@
 
 import hashlib
 import sqlite3
+import os
 from pathlib import Path
 from datetime import datetime, timezone
+from dotenv import load_dotenv
 
-DATABASE_PATH = Path(__file__).resolve().parent.parent.parent / "ccirs.db"
+load_dotenv()
+
+DATABASE_URL = os.getenv("CCIRS_DATABASE_URL", "")
+if DATABASE_URL.startswith("sqlite:///"):
+    configured_path = DATABASE_URL.removeprefix("sqlite:///")
+    DATABASE_PATH = Path(configured_path).expanduser()
+else:
+    DATABASE_PATH = Path(__file__).resolve().parent.parent.parent / "ccirs.db"
 
 
 def get_connection():
@@ -25,9 +34,13 @@ def create_tables():
             email TEXT UNIQUE NOT NULL,
             hashed_password TEXT NOT NULL,
             role TEXT NOT NULL,
+            department TEXT,
             created_at TEXT
         )
     """)
+    user_columns = {row[1] for row in cursor.execute("PRAGMA table_info(User)").fetchall()}
+    if "department" not in user_columns:
+        cursor.execute("ALTER TABLE User ADD COLUMN department TEXT")
 
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS OrganizationCode (
@@ -156,7 +169,7 @@ def create_user(name, student_id, email, hashed_password):
         connection.close()
 
 
-def create_admin(name, email, hashed_password):
+def create_admin(name, email, hashed_password, department=None):
     name = name.strip()
     email = email.strip().lower()
     connection = get_connection()
@@ -166,10 +179,10 @@ def create_admin(name, email, hashed_password):
 
         cursor.execute(
             """
-            INSERT INTO User (name, email, hashed_password, role)
-            VALUES (?, ?, ?, ?)
+            INSERT INTO User (name, email, hashed_password, role, department)
+            VALUES (?, ?, ?, ?, ?)
             """,
-            (name, email, hashed_password, "admin")
+            (name, email, hashed_password, "admin", department)
         )
 
         connection.commit()
@@ -199,7 +212,7 @@ def create_organization_code(code):
         connection.close()
 
 
-def register_admin_with_organization_code(name, email, hashed_password, code):
+def register_admin_with_organization_code(name, email, hashed_password, code, department=None):
     name = name.strip()
     email = email.strip().lower()
     code_hash = hashlib.sha256(code.encode("utf-8")).hexdigest()
@@ -219,10 +232,10 @@ def register_admin_with_organization_code(name, email, hashed_password, code):
 
         cursor.execute(
             """
-            INSERT INTO User (name, email, hashed_password, role)
-            VALUES (?, ?, ?, ?)
+            INSERT INTO User (name, email, hashed_password, role, department)
+            VALUES (?, ?, ?, ?, ?)
             """,
-            (name, email, hashed_password, "admin"),
+            (name, email, hashed_password, "admin", department),
         )
         admin_id = cursor.lastrowid
         cursor.execute(

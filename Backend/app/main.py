@@ -1,5 +1,7 @@
 import os
 import sqlite3
+import logging
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
@@ -9,6 +11,10 @@ from fastapi import FastAPI, HTTPException, Depends, Query, status  # pyright: i
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials  # pyright: ignore[reportMissingImports]
 from fastapi.middleware.cors import CORSMiddleware  # pyright: ignore[reportMissingImports]
 from fastapi.staticfiles import StaticFiles  # pyright: ignore[reportMissingImports]
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.core.schemas import (
     Category,
@@ -20,6 +26,7 @@ from app.core.schemas import (
     UserLogin,
     AdminRegister,
     ComplaintUpdate,
+    ComplaintStatusUpdate,
 )
 from app.core.database import (
     create_tables,
@@ -55,9 +62,8 @@ cors_origins = [
     origin.strip()
     for origin in os.getenv(
         "CCIRS_CORS_ORIGINS",
-        "http://localhost:8000,http://127.0.0.1:8000,"
-        "http://localhost:5500,http://127.0.0.1:5500,"
-        "http://localhost:5501,http://127.0.0.1:5501",
+        "http://localhost:5501,http://127.0.0.1:5501,"
+        "http://localhost:5500,http://127.0.0.1:5500",
     ).split(",")
     if origin.strip()
 ]
@@ -65,12 +71,49 @@ cors_origins = [
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins,
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 security = HTTPBearer(auto_error=False)
+logger = logging.getLogger("ccirs")
+logging.basicConfig(level=os.getenv("CCIRS_LOG_LEVEL", "INFO"))
+
+
+@app.middleware("http")
+async def request_logging(request, call_next):
+    started = time.monotonic()
+    try:
+        response = await call_next(request)
+    except Exception:
+        logger.exception("%s %s failed", request.method, request.url.path)
+        raise
+    duration_ms = round((time.monotonic() - started) * 1000, 2)
+    logger.info("%s %s -> %s (%sms)", request.method, request.url.path, response.status_code, duration_ms)
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request, exc):
+    del request
+    first_error = exc.errors()[0] if exc.errors() else {}
+    message = first_error.get("msg", "Invalid request")
+    return JSONResponse(status_code=422, content={"detail": message})
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_exception_handler(request, exc):
+    del request
+    detail = exc.detail if isinstance(exc.detail, str) else "Request failed"
+    return JSONResponse(status_code=exc.status_code, content={"detail": detail})
+
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request, exc):
+    del request
+    logger.exception("Unhandled exception", exc_info=exc)
+    return JSONResponse(status_code=500, content={"detail": "Internal server error"})
 
 
 def get_current_user(
@@ -120,7 +163,7 @@ def health_check():
     return {"status": "healthy"}
 
 
-@app.post("/complaints")
+@app.post("/complaints", status_code=status.HTTP_201_CREATED)
 def create_complaint(
     complaint: ComplaintCreate,
     current_user: dict = Depends(get_current_user)
@@ -144,13 +187,7 @@ def create_complaint(
             detail="Invalid complaint data"
         )
 
-    return {
-        "message": "Complaint created successfully",
-        "complaint_id": complaint_id,
-        "category": complaint.category,
-        "description": complaint.description,
-        "status": "Pending"
-    }
+    return {"id": complaint_id, "status": "Pending"}
 
 
 @app.get("/complaints")
@@ -180,7 +217,6 @@ def get_complaints(
             "created_at": row[5],
             "department": row[6],
             "status": row[7],
-            "updated_at": row[8],
         }
         for row in rows
     ]
@@ -258,32 +294,25 @@ def admin_complaint_stats(current_user: dict = Depends(get_current_user)):
     return get_complaint_stats()
 
 
-@app.patch("/admin/complaints/{complaint_id}")
-@app.patch("/complaints/{complaint_id}")
+@app.put("/complaints/{complaint_id}")
 def edit_complaint(
     complaint_id: int,
     update: ComplaintUpdate,
     current_user: dict = Depends(get_current_user),
 ):
+    if current_user["role"] != "student":
+        raise HTTPException(status_code=403, detail="Only students can edit complaint details")
     complaint = get_complaint_by_id(complaint_id)
     if complaint is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Complaint not found",
         )
-
-    if current_user["role"] == "student":
-        if update.status is not None or update.department is not None:
-            raise HTTPException(status_code=403, detail="Students can only edit category and description")
-        if complaint[1] != current_user["id"]:
-            raise HTTPException(status_code=403, detail="You can only edit your own complaints")
-        updated = update_student_complaint(
-            complaint_id, current_user["id"], update.category, update.description
-        )
-    else:
-        if update.category is not None or update.description is not None:
-            raise HTTPException(status_code=403, detail="Admins can only update status and department here")
-        updated = update_complaint(complaint_id, status=update.status, department=update.department)
+    if complaint[1] != current_user["id"]:
+        raise HTTPException(status_code=403, detail="You can only edit your own complaints")
+    updated = update_student_complaint(
+        complaint_id, current_user["id"], update.category, update.description
+    )
 
     if not updated:
         raise HTTPException(
@@ -308,6 +337,34 @@ def edit_complaint(
     }
 
 
+@app.patch("/complaints/{complaint_id}")
+@app.patch("/admin/complaints/{complaint_id}")
+def update_complaint_status(
+    complaint_id: int,
+    update: ComplaintStatusUpdate,
+    current_user: dict = Depends(get_current_user),
+):
+    if current_user["role"] != "admin":
+        raise HTTPException(status_code=403, detail="Only administrators can change complaint status")
+    complaint = get_complaint_by_id(complaint_id)
+    if complaint is None:
+        raise HTTPException(status_code=404, detail="Complaint not found")
+    updated = update_complaint(
+        complaint_id,
+        status=update.status,
+        department=update.department,
+    )
+    if not updated:
+        raise HTTPException(status_code=400, detail="Complaint could not be updated")
+    refreshed = get_complaint_by_id(complaint_id)
+    return {
+        "id": complaint_id,
+        "status": refreshed[5],
+        "department": refreshed[4],
+        "message": "Complaint status updated successfully",
+    }
+
+
 @app.delete("/complaints/{complaint_id}")
 def delete_complaint(
     complaint_id: int,
@@ -325,7 +382,7 @@ def delete_complaint(
     return {"message": "Complaint deleted successfully", "complaint_id": complaint_id}
 
 
-@app.post("/auth/register")
+@app.post("/auth/register", status_code=status.HTTP_201_CREATED)
 def register_user(user: UserRegister):
     hashed_password = hash_password(user.password)
 
@@ -346,7 +403,7 @@ def register_user(user: UserRegister):
     return {"message": "Student registered successfully"}
 
 
-@app.post("/auth/admin/register")
+@app.post("/auth/admin/register", status_code=status.HTTP_201_CREATED)
 def register_admin(admin: AdminRegister):
     try:
         registered = register_admin_with_organization_code(
@@ -354,6 +411,7 @@ def register_admin(admin: AdminRegister):
             admin.email,
             hash_password(admin.password),
             admin.organization_code,
+            admin.department,
         )
     except sqlite3.IntegrityError:
         raise HTTPException(status_code=409, detail="An account with this email already exists")
@@ -385,7 +443,6 @@ def login_user(user: UserLogin):
 
     return {
         "access_token": access_token,
-        "token_type": "bearer",
         "role": db_user[5],
     }
 
@@ -425,4 +482,4 @@ def get_complaint(
 FRONTEND_DIR = Path(__file__).resolve().parent.parent.parent / "Frontend"
 
 if FRONTEND_DIR.is_dir():
-    app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")
+    app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=False), name="frontend")

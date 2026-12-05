@@ -98,6 +98,7 @@ class AdminRegister(BaseModel):
     name: str = Field(min_length=2, max_length=100)
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
+    department: DepartmentName
     organization_code: str = Field(
         min_length=1,
         max_length=128,
@@ -119,23 +120,13 @@ class AdminRegister(BaseModel):
 
 
 class ComplaintUpdate(BaseModel):
-    status: ComplaintStatus | None = None
-    department: DepartmentName | None = None
-    category: Category | None = None
-    description: str | None = Field(default=None, min_length=10, max_length=500)
+    category: Category
+    description: str = Field(min_length=10, max_length=500)
 
     @field_validator("description")
     @classmethod
-    def validate_update_description(cls, value: str | None) -> str | None:
-        if value is None:
-            return value
+    def validate_update_description(cls, value: str) -> str:
         value = value.strip()
         if len(value) < 10:
             raise ValueError("Complaint description must contain at least 10 characters")
         return value
-
-    @model_validator(mode="after")
-    def require_an_update(self):
-        if all(getattr(self, field) is None for field in ("status", "department", "category", "description")):
-            raise ValueError("Provide at least one complaint field to update")
-        return self

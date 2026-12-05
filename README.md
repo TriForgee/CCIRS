@@ -82,6 +82,13 @@ uv sync
 uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
+For reload mode, exclude SQLite files so database writes do not restart the server:
+
+```powershell
+cd Backend
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload --reload-exclude "*.db*" --reload-exclude "*.sqlite3"
+```
+
 Then open `http://localhost:8000/`. This link works only while the backend terminal is running.
 The API docs are available at `http://localhost:8000/docs`.
 

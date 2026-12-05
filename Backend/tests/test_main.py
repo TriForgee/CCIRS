@@ -31,7 +31,7 @@ def test_register_login_complaint_and_authorization(isolated_database):
                 "password": "Password123",
             },
         )
-        assert registration.status_code == 200
+        assert registration.status_code == 201
 
         login = client.post(
             "/auth/login",
@@ -60,7 +60,7 @@ def test_register_login_complaint_and_authorization(isolated_database):
                 "description": "The campus Wi-Fi is unavailable.",
             },
         )
-        assert created.status_code == 200
+        assert created.status_code == 201
 
         complaints = client.get(
             "/complaints",
@@ -128,7 +128,7 @@ def test_admin_can_list_and_update_complaints(isolated_database):
                 "password": "Password123",
             },
         )
-        assert student.status_code == 200
+        assert student.status_code == 201
 
         student_login = client.post(
             "/auth/login",
@@ -146,7 +146,7 @@ def test_admin_can_list_and_update_complaints(isolated_database):
                 "description": "The hallway light is flickering.",
             },
         )
-        assert created.status_code == 200
+        assert created.status_code == 201
 
         admin_token = login.json()["access_token"]
         complaints = client.get(
@@ -212,7 +212,7 @@ def test_admin_partial_updates_preserve_existing_values(isolated_database):
                 "description": "The light outside is broken.",
             },
         )
-        complaint_id = created.json()["complaint_id"]
+        complaint_id = created.json()["id"]
 
         department_update = client.patch(
             f"/complaints/{complaint_id}",
@@ -263,7 +263,7 @@ def test_students_can_only_edit_and_delete_their_own_complaints(isolated_databas
             assert client.post("/auth/register", json={
                 "name": f"Student {suffix}", "student_id": suffix,
                 "email": email, "password": "Password123",
-            }).status_code == 200
+            }).status_code == 201
             login = client.post("/auth/login", json={"email": email, "password": "Password123"})
             tokens.append(login.json()["access_token"])
 
@@ -272,13 +272,15 @@ def test_students_can_only_edit_and_delete_their_own_complaints(isolated_databas
         created = client.post("/complaints", headers=headers_one, json={
             "category": "Electrical", "description": "The classroom lights are broken.",
         })
-        complaint_id = created.json()["complaint_id"]
+        complaint_id = created.json()["id"]
 
-        assert client.patch(f"/complaints/{complaint_id}", headers=headers_two, json={
+        assert client.put(f"/complaints/{complaint_id}", headers=headers_two, json={
+            "category": "Electrical",
             "description": "Someone else is trying to change this complaint.",
         }).status_code == 403
         assert client.get(f"/complaints/{complaint_id}", headers=headers_two).status_code == 403
-        edited = client.patch(f"/complaints/{complaint_id}", headers=headers_one, json={
+        edited = client.put(f"/complaints/{complaint_id}", headers=headers_one, json={
+            "category": "Electrical",
             "description": "The classroom lights are fixed now.",
         })
         assert edited.status_code == 200
@@ -294,10 +296,11 @@ def test_admin_registration_requires_single_use_organization_code(isolated_datab
         payload = {
             "name": "Registered Admin", "email": "new-admin@example.com",
             "password": "AdminPassword123", "admin_code": "wrong-code",
+            "department": "Administration",
         }
         assert client.post("/auth/admin/register", json=payload).status_code == 403
         payload["admin_code"] = "test-org-code"
-        assert client.post("/auth/admin/register", json=payload).status_code == 200
+        assert client.post("/auth/admin/register", json=payload).status_code == 201
         payload["email"] = "second-admin@example.com"
         assert client.post("/auth/admin/register", json=payload).status_code == 403
         login = client.post("/auth/login", json={
@@ -322,6 +325,7 @@ def test_failed_admin_registration_does_not_consume_organization_code(isolated_d
             "email": "existing@example.com",
             "password": "AdminPassword123",
             "organization_code": "retryable-code",
+            "department": "Administration",
         })
         assert duplicate.status_code == 409
 
@@ -330,8 +334,9 @@ def test_failed_admin_registration_does_not_consume_organization_code(isolated_d
             "email": "retry@example.com",
             "password": "AdminPassword123",
             "organization_code": "retryable-code",
+            "department": "Administration",
         })
-        assert registered.status_code == 200
+        assert registered.status_code == 201
 
 
 def test_invalid_registration_and_complaint_payloads_return_422(isolated_database):
@@ -341,7 +346,7 @@ def test_invalid_registration_and_complaint_payloads_return_422(isolated_databas
             "password": "short",
         })
         assert invalid_registration.status_code == 422
-        assert isinstance(invalid_registration.json()["detail"], list)
+        assert isinstance(invalid_registration.json()["detail"], str)
 
         client.post("/auth/register", json={
             "name": "Validation Student", "student_id": "TEST-VALID",
@@ -356,7 +361,7 @@ def test_invalid_registration_and_complaint_payloads_return_422(isolated_databas
             "category": "Not_A_Real_Category", "description": "Too short",
         })
         assert invalid_complaint.status_code == 422
-        assert isinstance(invalid_complaint.json()["detail"], list)
+        assert isinstance(invalid_complaint.json()["detail"], str)
 
 
 def test_student_cannot_use_admin_endpoints_or_change_admin_fields(isolated_database):
@@ -375,7 +380,7 @@ def test_student_cannot_use_admin_endpoints_or_change_admin_fields(isolated_data
         created = client.post("/complaints", headers=headers, json={
             "category": "Electrical", "description": "The hallway lights are broken.",
         })
-        complaint_id = created.json()["complaint_id"]
+        complaint_id = created.json()["id"]
         forbidden_update = client.patch(f"/complaints/{complaint_id}", headers=headers, json={
             "status": "Resolved",
         })
@@ -432,9 +437,9 @@ def test_student_cannot_view_another_students_complaint(isolated_database):
                 "description": "My internet is not working.",
             },
         )
-        assert complaint.status_code == 200
+        assert complaint.status_code == 201
 
-        complaint_id = complaint.json()["complaint_id"]
+        complaint_id = complaint.json()["id"]
 
         response = client.get(
             f"/complaints/{complaint_id}",

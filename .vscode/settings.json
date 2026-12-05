@@ -9,6 +9,6 @@
         "**/*.sqlite3",
         "**/*.log",
         "**/__pycache__/**",
-        "backend/**"
+        "Backend/**"
     ]
 }
