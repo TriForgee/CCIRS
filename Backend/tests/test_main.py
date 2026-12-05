@@ -321,11 +321,11 @@ def test_students_can_only_edit_and_delete_their_own_complaints(isolated_databas
         })
         complaint_id = created.json()["complaint_id"]
 
-        assert client.patch(f"/complaints/{complaint_id}", headers=headers_two, json={
+        assert client.put(f"/complaints/{complaint_id}", headers=headers_two, json={
             "description": "Someone else is trying to change this complaint.",
         }).status_code == 403
         assert client.get(f"/complaints/{complaint_id}", headers=headers_two).status_code == 403
-        edited = client.patch(f"/complaints/{complaint_id}", headers=headers_one, json={
+        edited = client.put(f"/complaints/{complaint_id}", headers=headers_one, json={
             "description": "The classroom lights are fixed now.",
         })
         assert edited.status_code == 200

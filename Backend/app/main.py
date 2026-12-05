@@ -281,6 +281,7 @@ def admin_complaint_stats(current_user: dict = Depends(get_current_user)):
 
 @app.patch("/admin/complaints/{complaint_id}")
 @app.patch("/complaints/{complaint_id}")
+@app.put("/complaints/{complaint_id}")
 def edit_complaint(
     complaint_id: int,
     update: ComplaintUpdate,
