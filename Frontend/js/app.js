@@ -684,7 +684,73 @@
     var department = document.getElementById("f-department");
     var sort = document.getElementById("f-sort");
     var resultCount = document.querySelector(".result-count");
+    var alertBox = document.getElementById("dashboard-alert");
+    var categoryStats = document.getElementById("category-stats");
     var complaints = [];
+    var requestNumber = 0;
+
+    function showTableMessage(message) {
+      tbody.hidden = false;
+      tbody.innerHTML =
+        '<tr><td colspan="7">' + escapeHtml(message) + "</td></tr>";
+    }
+
+    function handleUnauthorized(status) {
+      if (status !== 401) return false;
+      clearToken();
+      window.location.href = "admin-login.html";
+      return true;
+    }
+
+    function updateStats(data) {
+      document.getElementById("stat-total").textContent =
+        String(data.total_complaints);
+      var counts = {};
+      data.by_status.forEach(function (item) {
+        counts[item.status] = item.count;
+      });
+      document.getElementById("stat-pending").textContent =
+        String(counts.Pending || 0);
+      document.getElementById("stat-progress").textContent =
+        String(counts["In Progress"] || 0);
+      document.getElementById("stat-resolved").textContent =
+        String(counts.Resolved || 0);
+
+      categoryStats.textContent = "";
+      data.by_category.forEach(function (item) {
+        var chip = document.createElement("li");
+        chip.className = "chip";
+        chip.append(document.createTextNode(item.category + " "));
+        var count = document.createElement("strong");
+        count.textContent = String(item.count);
+        chip.append(count);
+        categoryStats.append(chip);
+      });
+    }
+
+    function loadStats() {
+      fetch(API_BASE + "/admin/stats", { headers: authHeaders(token) })
+        .then(function (response) {
+          return response.json().then(function (data) {
+            return { status: response.status, data: data };
+          });
+        })
+        .then(function (result) {
+          if (handleUnauthorized(result.status)) return;
+          if (result.status !== 200) {
+            showAlert(
+              alertBox,
+              "error",
+              result.data.detail || "Could not load complaint statistics.",
+            );
+            return;
+          }
+          updateStats(result.data);
+        })
+        .catch(function () {
+          showAlert(alertBox, "error", "Could not connect to the server.");
+        });
+    }
 
     function render() {
       var query = search ? search.value.trim().toLowerCase() : "";
@@ -713,16 +779,6 @@
         );
       });
 
-      if (sort && sort.value === "oldest") {
-        filtered.sort(function (a, b) {
-          return a.id - b.id;
-        });
-      } else {
-        filtered.sort(function (a, b) {
-          return b.id - a.id;
-        });
-      }
-
       if (!filtered.length) {
         tbody.innerHTML =
           '<tr><td colspan="7">No complaints match the selected filters.</td></tr>';
@@ -748,9 +804,25 @@
               '<td data-label="Date">' +
               escapeHtml(formatDate(complaint.created_at)) +
               "</td>" +
-              '<td data-label="Department">' +
-              escapeHtml(complaint.department || "Unassigned") +
-              "</td>" +
+              '<td data-label="Department"><div class="cell-actions">' +
+              '<select class="status-select department-select" aria-label="Department for complaint ' +
+              complaint.id +
+              '">' +
+              '<option value="" disabled' +
+              (!complaint.department ? " selected" : "") +
+              ">Unassigned</option>" +
+              DEPARTMENTS.map(function (value) {
+                return (
+                  '<option value="' +
+                  escapeHtml(value) +
+                  '"' +
+                  (value === complaint.department ? " selected" : "") +
+                  ">" +
+                  escapeHtml(value) +
+                  "</option>"
+                );
+              }).join("") +
+              "</select></div></td>" +
               '<td data-label="Status"><div class="cell-actions">' +
               '<select class="status-select" aria-label="Status for complaint ' +
               complaint.id +
@@ -767,7 +839,9 @@
                 })
                 .join("") +
               "</select>" +
-              '<button class="btn btn-secondary btn-sm" type="button">Save</button>' +
+              '<button class="btn btn-secondary btn-sm" type="button" aria-label="Save changes for complaint ' +
+              complaint.id +
+              '">Save</button>' +
               "</div></td></tr>"
             );
           })
@@ -788,14 +862,20 @@
         if (!button) return;
         button.addEventListener("click", function () {
           var complaintId = row.getAttribute("data-complaint-id");
-          var newStatus = row.querySelector(".status-select").value;
+          var newStatus = row.querySelector(
+            ".status-select:not(.department-select)",
+          ).value;
+          var newDepartment = row.querySelector(".department-select").value;
           button.disabled = true;
           button.textContent = "Saving";
 
-          fetch(API_BASE + "/complaints/" + complaintId, {
+          var update = { status: newStatus };
+          if (newDepartment) update.department = newDepartment;
+
+          fetch(API_BASE + "/admin/complaints/" + complaintId, {
             method: "PATCH",
             headers: authHeaders(token),
-            body: JSON.stringify({ status: newStatus }),
+            body: JSON.stringify(update),
           })
             .then(function (response) {
               return response.json().then(function (data) {
@@ -805,15 +885,22 @@
             .then(function (result) {
               button.disabled = false;
               button.textContent = "Save";
+              if (handleUnauthorized(result.status)) return;
               if (result.status === 200) {
                 var complaint = complaints.find(function (item) {
                   return String(item.id) === complaintId;
                 });
-                if (complaint) complaint.status = newStatus;
-                button.textContent = "Saved";
-                setTimeout(render, 500);
+                if (complaint) {
+                  complaint.status = newStatus;
+                  if (newDepartment) complaint.department = newDepartment;
+                }
+                showAlert(alertBox, "success", "Complaint updated successfully.");
+                render();
+                loadStats();
               } else {
-                window.alert(
+                showAlert(
+                  alertBox,
+                  "error",
                   result.data.detail || "Could not update complaint.",
                 );
               }
@@ -821,47 +908,67 @@
             .catch(function () {
               button.disabled = false;
               button.textContent = "Save";
-              window.alert("Could not connect to the server.");
+              showAlert(alertBox, "error", "Could not connect to the server.");
             });
         });
       });
     }
 
-    [search, category, statusFilter, department, sort].forEach(
-      function (control) {
-        if (control) {
-          control.addEventListener(
-            control.tagName === "INPUT" ? "input" : "change",
-            render,
-          );
-        }
-      },
-    );
+    function loadComplaints() {
+      var currentRequest = ++requestNumber;
+      var params = new URLSearchParams();
+      if (category && category.value) params.set("category", category.value);
+      if (statusFilter && statusFilter.value)
+        params.set("status", statusFilter.value);
+      if (department && department.value && department.value !== "Unassigned")
+        params.set("department", department.value);
+      if (sort && sort.value) params.set("sort", sort.value);
 
-    fetch(API_BASE + "/complaints", { headers: authHeaders(token) })
+      showTableMessage("Loading complaints...");
+      hideAlert(alertBox);
+      var queryString = params.toString();
+      if (resultCount) resultCount.textContent = "Loading complaints...";
+      fetch(
+        API_BASE +
+          "/admin/complaints" +
+          (queryString ? "?" + queryString : ""),
+        { headers: authHeaders(token) },
+      )
       .then(function (response) {
         return response.json().then(function (data) {
           return { status: response.status, data: data };
         });
       })
       .then(function (result) {
-        if (result.status === 401) {
-          clearToken();
-          window.location.href = "admin-login.html";
-          return;
-        }
+        if (currentRequest !== requestNumber) return;
+        if (handleUnauthorized(result.status)) return;
         if (result.status !== 200) {
-          tbody.innerHTML =
-            '<tr><td colspan="7">Could not load complaints.</td></tr>';
+          showTableMessage("Could not load complaints.");
+          showAlert(
+            alertBox,
+            "error",
+            result.data.detail || "Could not load complaints.",
+          );
           return;
         }
         complaints = result.data;
         render();
       })
       .catch(function () {
-        tbody.innerHTML =
-          '<tr><td colspan="7">Could not connect to the server.</td></tr>';
+        if (currentRequest !== requestNumber) return;
+        showTableMessage("Could not connect to the server.");
+        showAlert(alertBox, "error", "Could not connect to the server.");
       });
+    }
+
+    if (search) search.addEventListener("input", render);
+    [category, statusFilter, department, sort].forEach(function (control) {
+      if (control) control.addEventListener("change", loadComplaints);
+    });
+
+    hideAlert(alertBox);
+    loadComplaints();
+    loadStats();
   }
 
   /* ---------- Per-page wiring ---------- */

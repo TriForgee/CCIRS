@@ -66,7 +66,11 @@ Example `complaint.json`:
 
 The JSON file must contain a valid `category` and a 10-to-500-character `description`, matching the API request contract.
 
-To access from another device, use `http://<server-ip>:8000/` and include that origin in `CCIRS_CORS_ORIGINS` if frontend and API use separate origins.
+The local VS Code Live Server origins `http://localhost:5500`, `http://127.0.0.1:5500`,
+`http://localhost:5501`, and `http://127.0.0.1:5501` are included in the example CORS setting.
+If Live Server uses another port, add its exact origin to `CCIRS_CORS_ORIGINS` in `.env` and
+restart the backend. To access from another device, use `http://<server-ip>:8000/` and include
+that origin in `CCIRS_CORS_ORIGINS` if frontend and API use separate origins.
 
 ## Tests
 

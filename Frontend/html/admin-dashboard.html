@@ -57,26 +57,18 @@
         <h1>All Complaints</h1>
       </div>
 
-      <p class="alert alert-info">Sample data. Filters, search and status updates are connected to the server in the next phase.</p>
+      <p id="dashboard-alert" class="alert" role="alert" hidden></p>
 
       <h2 class="sr-only">Summary by status</h2>
       <ul class="stat-grid">
-        <li class="stat"><span class="stat-value">24</span><span class="stat-label">Total</span></li>
-        <li class="stat"><span class="stat-value">9</span><span class="stat-label">Pending</span></li>
-        <li class="stat"><span class="stat-value">8</span><span class="stat-label">In Progress</span></li>
-        <li class="stat"><span class="stat-value">7</span><span class="stat-label">Resolved</span></li>
+        <li class="stat"><span id="stat-total" class="stat-value">—</span><span class="stat-label">Total</span></li>
+        <li class="stat"><span id="stat-pending" class="stat-value">—</span><span class="stat-label">Pending</span></li>
+        <li class="stat"><span id="stat-progress" class="stat-value">—</span><span class="stat-label">In Progress</span></li>
+        <li class="stat"><span id="stat-resolved" class="stat-value">—</span><span class="stat-label">Resolved</span></li>
       </ul>
 
       <h2 class="sr-only">Summary by category</h2>
-      <ul class="chip-list">
-        <li class="chip">IT_Network <strong>4</strong></li>
-        <li class="chip">Electrical <strong>3</strong></li>
-        <li class="chip">Plumbing_Water <strong>3</strong></li>
-        <li class="chip">Classroom_Equipment <strong>3</strong></li>
-        <li class="chip">Facilities_Infrastructure <strong>4</strong></li>
-        <li class="chip">Cleanliness_Sanitation <strong>2</strong></li>
-        <li class="chip">Safety_Security <strong>3</strong></li>
-        <li class="chip">Transport <strong>2</strong></li>
+      <ul id="category-stats" class="chip-list">
       </ul>
 
       <form class="filters" aria-label="Filter complaints" novalidate>
@@ -105,7 +97,7 @@
         </div>
       </form>
 
-      <p class="result-count">Showing 5 of 24 complaints</p>
+      <p class="result-count" aria-live="polite">Loading complaints...</p>
 
       <div class="table-wrap">
         <table class="data-table">
@@ -121,77 +113,7 @@
               <th scope="col">Status</th>
             </tr>
           </thead>
-          <tbody>
-          <tr>
-            <th scope="row" data-label="ID">#24</th>
-            <td data-label="Student ID">24SW014</td>
-            <td data-label="Category">Facilities_Infrastructure</td>
-            <td data-label="Description">Water cooler on the second floor of the library is not working.</td>
-            <td data-label="Date">25 Nov 2026</td>
-            <td data-label="Department">Unassigned</td>
-            <td data-label="Status">
-              <div class="cell-actions">
-                <select class="status-select" aria-label="Status for complaint 24"><option selected>Pending</option><option>In Progress</option><option>Resolved</option></select>
-                <button class="btn btn-secondary btn-sm" type="button" aria-label="Save status for complaint 24">Save</button>
-              </div>
-            </td>
-          </tr>
-          <tr>
-            <th scope="row" data-label="ID">#23</th>
-            <td data-label="Student ID">24SW027</td>
-            <td data-label="Category">IT_Network</td>
-            <td data-label="Description">Wi-Fi in Block B hostel disconnects every evening.</td>
-            <td data-label="Date">25 Nov 2026</td>
-            <td data-label="Department">IT Services</td>
-            <td data-label="Status">
-              <div class="cell-actions">
-                <select class="status-select" aria-label="Status for complaint 23"><option>Pending</option><option selected>In Progress</option><option>Resolved</option></select>
-                <button class="btn btn-secondary btn-sm" type="button" aria-label="Save status for complaint 23">Save</button>
-              </div>
-            </td>
-          </tr>
-          <tr>
-            <th scope="row" data-label="ID">#22</th>
-            <td data-label="Student ID">23CS102</td>
-            <td data-label="Category">Cleanliness_Sanitation</td>
-            <td data-label="Description">Washroom floors are wet and have not been cleaned properly.</td>
-            <td data-label="Date">24 Nov 2026</td>
-            <td data-label="Department">Unassigned</td>
-            <td data-label="Status">
-              <div class="cell-actions">
-                <select class="status-select" aria-label="Status for complaint 22"><option selected>Pending</option><option>In Progress</option><option>Resolved</option></select>
-                <button class="btn btn-secondary btn-sm" type="button" aria-label="Save status for complaint 22">Save</button>
-              </div>
-            </td>
-          </tr>
-          <tr>
-            <th scope="row" data-label="ID">#21</th>
-            <td data-label="Student ID">25SW009</td>
-            <td data-label="Category">Transport</td>
-            <td data-label="Description">Morning bus from the city arrives 30 minutes late most days.</td>
-            <td data-label="Date">24 Nov 2026</td>
-            <td data-label="Department">Transport</td>
-            <td data-label="Status">
-              <div class="cell-actions">
-                <select class="status-select" aria-label="Status for complaint 21"><option>Pending</option><option selected>In Progress</option><option>Resolved</option></select>
-                <button class="btn btn-secondary btn-sm" type="button" aria-label="Save status for complaint 21">Save</button>
-              </div>
-            </td>
-          </tr>
-          <tr>
-            <th scope="row" data-label="ID">#20</th>
-            <td data-label="Student ID">24SW033</td>
-            <td data-label="Category">Safety_Security</td>
-            <td data-label="Description">Main gate lights are off after sunset.</td>
-            <td data-label="Date">23 Nov 2026</td>
-            <td data-label="Department">Maintenance</td>
-            <td data-label="Status">
-              <div class="cell-actions">
-                <select class="status-select" aria-label="Status for complaint 20"><option>Pending</option><option>In Progress</option><option selected>Resolved</option></select>
-                <button class="btn btn-secondary btn-sm" type="button" aria-label="Save status for complaint 20">Save</button>
-              </div>
-            </td>
-          </tr>
+          <tbody hidden>
           </tbody>
         </table>
       </div>

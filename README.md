@@ -68,17 +68,28 @@ Frontend/
 ```
 
 The HTML pages share `css/style.css` for the design system and `js/script.js` for navigation.
-`js/app.js` provides shared form validation, password controls, character counters, sample
-dashboard filters, and page-level interactions. To run the application with its API, start the
-backend from the `Backend/` directory:
+`js/app.js` provides shared form validation, password controls, character counters, API-backed
+dashboard interactions, and page-level interactions.
+
+## Run the application
+
+The backend serves the frontend as well as the API. Start it from the `Backend/` directory and
+leave that terminal open:
 
 ```powershell
+cd Backend
+uv sync
 uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-Then open `http://localhost:8000/`. The API docs are available at `http://localhost:8000/docs`.
-If you only want to preview the static frontend, you can open `Frontend/index.html` directly or
-serve the `Frontend/` directory separately; forms that use the API still require the backend.
+Then open `http://localhost:8000/`. This link works only while the backend terminal is running.
+The API docs are available at `http://localhost:8000/docs`.
+
+To use VS Code Live Server instead, keep the backend running, then open `Frontend/index.html` with
+**Go Live**. The local frontend origins on ports `5500` and `5501` are allowed by the backend CORS
+configuration. If Live Server uses another port, add its exact origin to `CCIRS_CORS_ORIGINS` in
+`Backend/.env` and restart the backend. Opening an HTML file directly with `file://` is not
+supported for API requests; use Live Server or the backend-served `http://localhost:8000/` page.
 
 ## Setup and run
 
