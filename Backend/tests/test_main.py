@@ -169,6 +169,35 @@ def test_admin_can_list_and_update_complaints(isolated_database):
             assert updated.status_code == 200
             assert updated.json()["status"] == next_status
 
+        for previous_status in ("Pending", "In Progress"):
+            reversed_update = client.patch(
+                f"/complaints/{complaint_id}",
+                headers={"Authorization": f"Bearer {admin_token}"},
+                json={"status": previous_status},
+            )
+            assert reversed_update.status_code == 409
+            assert (
+                reversed_update.json()["detail"]
+                == "Complaint status cannot move backwards"
+            )
+
+        direct_resolution = client.post(
+            "/complaints",
+            headers={"Authorization": f"Bearer {student_token}"},
+            json={
+                "category": "Electrical",
+                "description": "The hallway lights are now working.",
+            },
+        )
+        direct_resolution_id = direct_resolution.json()["id"]
+        resolved = client.patch(
+            f"/complaints/{direct_resolution_id}",
+            headers={"Authorization": f"Bearer {admin_token}"},
+            json={"status": "Resolved"},
+        )
+        assert resolved.status_code == 200
+        assert resolved.json()["status"] == "Resolved"
+
 
 def test_admin_partial_updates_preserve_existing_values(isolated_database):
     database.create_admin(
@@ -273,6 +302,11 @@ def test_students_can_only_edit_and_delete_their_own_complaints(isolated_databas
             "category": "Electrical", "description": "The classroom lights are broken.",
         })
         complaint_id = created.json()["id"]
+
+        my_complaints = client.get("/complaints/me", headers=headers_one)
+        assert my_complaints.status_code == 200
+        assert [complaint["id"] for complaint in my_complaints.json()] == [complaint_id]
+        assert client.get("/complaints/me", headers=headers_two).json() == []
 
         assert client.put(f"/complaints/{complaint_id}", headers=headers_two, json={
             "category": "Electrical",

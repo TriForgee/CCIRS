@@ -1268,6 +1268,18 @@ svg {
   border: 2px solid var(--color-border);
   border-radius: var(--border-radius);
 }
+.data-table .status-select.status-resolved {
+  color: var(--color-success);
+  background-color: rgba(31, 138, 91, 0.12);
+}
+.data-table .status-select.status-progress {
+  color: var(--color-warning);
+  background-color: rgba(233, 162, 59, 0.18);
+}
+.data-table .status-select.status-pending {
+  color: var(--color-danger);
+  background-color: rgba(192, 57, 43, 0.1);
+}
 .cell-actions {
   display: flex;
   flex-wrap: wrap;

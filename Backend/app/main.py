@@ -349,6 +349,15 @@ def update_complaint_status(
     complaint = get_complaint_by_id(complaint_id)
     if complaint is None:
         raise HTTPException(status_code=404, detail="Complaint not found")
+    status_order = {"Pending": 0, "In Progress": 1, "Resolved": 2}
+    if (
+        update.status is not None
+        and status_order[update.status] < status_order[complaint[5]]
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="Complaint status cannot move backwards",
+        )
     updated = update_complaint(
         complaint_id,
         status=update.status,

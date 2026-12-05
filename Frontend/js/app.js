@@ -375,7 +375,10 @@
             } catch (_error) {
               data = { detail: "The server returned an invalid response." };
             }
-            if (response.status === 401) {
+            if (
+              response.status === 401 &&
+              path.indexOf("/auth/login") === -1
+            ) {
               clearToken();
               var role = getRole();
               window.setTimeout(function () {
@@ -399,7 +402,7 @@
   function initStudentDashboard() {
     var table = document.querySelector(".data-table");
     var token = getToken();
-    if (!token) {
+    if (!token || getRole() !== "student") {
       window.location.href = "login.html";
       return;
     }
@@ -676,7 +679,7 @@
       }
     });
 
-    apiFetch(API_BASE + "/complaints", { headers: authHeaders(token) })
+    apiFetch(API_BASE + "/complaints/me", { headers: authHeaders(token) })
       .then(function (response) {
         return response.json().then(function (data) {
           return { status: response.status, data: data };
@@ -718,6 +721,7 @@
     }
 
     var tbody = table.querySelector("tbody");
+    var filters = document.querySelector(".filters");
     var search = document.getElementById("f-search");
     var category = document.getElementById("f-category");
     var statusFilter = document.getElementById("f-status");
@@ -728,6 +732,33 @@
     var categoryStats = document.getElementById("category-stats");
     var complaints = [];
     var requestNumber = 0;
+
+    function getSearchFromUrl() {
+      return new URLSearchParams(window.location.search).get("search") || "";
+    }
+
+    if (search) search.value = getSearchFromUrl();
+
+    function updateSearchHistory() {
+      var url = new URL(window.location.href);
+      var previousSearch = url.searchParams.get("search") || "";
+      var query = search.value.trim();
+
+      if (query) {
+        url.searchParams.set("search", query);
+      } else {
+        url.searchParams.delete("search");
+      }
+
+      var method = !previousSearch && query ? "pushState" : "replaceState";
+      window.history[method](window.history.state, "", url);
+    }
+
+    function restoreSearchFromHistory() {
+      if (!search) return;
+      search.value = getSearchFromUrl();
+      render();
+    }
 
     function showTableMessage(message) {
       tbody.hidden = false;
@@ -825,6 +856,16 @@
       } else {
         tbody.innerHTML = filtered
           .map(function (complaint) {
+            var statusClass = {
+              Pending: "status-pending",
+              "In Progress": "status-progress",
+              Resolved: "status-resolved",
+            }[complaint.status];
+            var statusIndex = STATUSES.indexOf(complaint.status);
+            var availableStatuses =
+              statusIndex < 0
+                ? [complaint.status]
+                : STATUSES.slice(statusIndex);
             return (
               '<tr data-complaint-id="' +
               complaint.id +
@@ -845,7 +886,9 @@
               escapeHtml(formatDate(complaint.created_at)) +
               "</td>" +
               '<td data-label="Department"><div class="cell-actions">' +
-              '<select class="status-select department-select" aria-label="Department for complaint ' +
+              '<select class="status-select department-select"' +
+              (complaint.status === "Resolved" ? " disabled" : "") +
+              ' aria-label="Department for complaint ' +
               complaint.id +
               '">' +
               '<option value="" disabled' +
@@ -864,24 +907,32 @@
               }).join("") +
               "</select></div></td>" +
               '<td data-label="Status"><div class="cell-actions">' +
-              '<select class="status-select" aria-label="Status for complaint ' +
+              '<select class="status-select ' +
+              (statusClass || "") +
+              '"' +
+              (complaint.status === "Resolved" ? " disabled" : "") +
+              ' aria-label="Status for complaint ' +
               escapeHtml(complaint.id) +
               '">' +
-              ["Pending", "In Progress", "Resolved"]
+              availableStatuses
                 .map(function (value) {
                   return (
-                    "<option" +
+                    '<option value="' +
+                    escapeHtml(value) +
+                    '"' +
                     (value === complaint.status ? " selected" : "") +
                     ">" +
-                    value +
+                    escapeHtml(value) +
                     "</option>"
                   );
                 })
                 .join("") +
               "</select>" +
-              '<button class="btn btn-secondary btn-sm" type="button" aria-label="Save changes for complaint ' +
-              complaint.id +
-              '">Save</button>' +
+              (complaint.status === "Resolved"
+                ? ""
+                : '<button class="btn btn-secondary btn-sm" type="button" aria-label="Save changes for complaint ' +
+                  complaint.id +
+                  '">Save</button>') +
               "</div></td></tr>"
             );
           })
@@ -1001,7 +1052,18 @@
       });
     }
 
-    if (search) search.addEventListener("input", render);
+    if (filters) {
+      filters.addEventListener("submit", function (event) {
+        event.preventDefault();
+      });
+    }
+    if (search) {
+      search.addEventListener("input", function () {
+        updateSearchHistory();
+        render();
+      });
+      window.addEventListener("popstate", restoreSearchFromHistory);
+    }
     [category, statusFilter, department, sort].forEach(function (control) {
       if (control) control.addEventListener("change", loadComplaints);
     });
