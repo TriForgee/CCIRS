@@ -116,6 +116,13 @@ def test_register_login_complaint_and_authorization(isolated_database):
         assert complaints.status_code == 200
         assert len(complaints.json()) == 1
         assert complaints.json()[0]["category"] == "IT_Network"
+        my_complaints = client.get(
+            "/complaints/me",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert my_complaints.status_code == 200
+        assert len(my_complaints.json()) == 1
+        assert my_complaints.json()[0]["id"] == complaints.json()[0]["id"]
         complaint_id = complaints.json()[0]["id"]
         complaint = client.get(
             f"/complaints/{complaint_id}",
@@ -196,6 +203,11 @@ def test_admin_can_list_and_update_complaints(isolated_database):
         assert created.status_code == 200
 
         admin_token = login.json()["access_token"]
+        admin_student_list = client.get(
+            "/complaints/me",
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        assert admin_student_list.status_code == 403
         complaints = client.get(
             "/complaints",
             headers={"Authorization": f"Bearer {admin_token}"},

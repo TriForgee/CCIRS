@@ -1,5 +1,4 @@
 import os
-import sqlite3
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
@@ -24,6 +23,8 @@ from app.core.schemas import (
     CategoryPredictionResponse,
 )
 from app.core.database import (
+    DATABASE_INTEGRITY_ERRORS,
+    close_connection_pool,
     create_tables,
     create_user,
     get_user_by_email,
@@ -36,17 +37,25 @@ from app.core.database import (
     delete_student_complaint,
     update_student_complaint,
     register_admin_with_organization_code,
+    initialize_connection_pool,
 )
 from app.core.security import hash_password, verify_password
 from app.core.auth import create_access_token, decode_access_token
+from app.core.config import validate_runtime_configuration
 from app.core.predictor import load_classifier, predict_category as run_category_prediction
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
-    create_tables()
-    application.state.category_classifier = load_classifier()
-    yield
-    del application.state.category_classifier
+    validate_runtime_configuration()
+    try:
+        initialize_connection_pool()
+        create_tables()
+        application.state.category_classifier = load_classifier()
+        yield
+    finally:
+        if hasattr(application.state, "category_classifier"):
+            del application.state.category_classifier
+        close_connection_pool()
 
 
 app = FastAPI(
@@ -159,7 +168,7 @@ def create_complaint(
             complaint.description
         )
 
-    except sqlite3.IntegrityError:
+    except DATABASE_INTEGRITY_ERRORS:
         raise HTTPException(
             status_code=400,
             detail="Invalid complaint data"
@@ -359,7 +368,7 @@ def register_user(user: UserRegister):
             hashed_password
         )
 
-    except sqlite3.IntegrityError:
+    except DATABASE_INTEGRITY_ERRORS:
         raise HTTPException(
             status_code=409,
             detail="Email or student ID already exists"
@@ -377,7 +386,7 @@ def register_admin(admin: AdminRegister):
             hash_password(admin.password),
             admin.organization_code,
         )
-    except sqlite3.IntegrityError:
+    except DATABASE_INTEGRITY_ERRORS:
         raise HTTPException(status_code=409, detail="An account with this email already exists")
     if not registered:
         raise HTTPException(status_code=403, detail="Invalid or already-used organization code")

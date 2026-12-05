@@ -83,9 +83,67 @@ FastAPI loads this trusted model file during startup. If the artifact is missing
 
 `notebooks/03_baseline_classifier.ipynb` documents the Day 8 baseline for comparison.
 
+## Days 11–12: PostgreSQL, deployment, and sign-off
+
+The API keeps the same routes and data helpers while selecting its database from `DATABASE_URL`. Leave `DATABASE_URL` blank for local SQLite. Set it to a PostgreSQL URL for hosting. PostgreSQL requests use a bounded connection pool (`CCIRS_DB_POOL_SIZE`, default 50); configure it to stay within the database provider's connection limit. In production, startup refuses to run unless `CCIRS_ENV=production`, `CCIRS_SECRET_KEY` is a unique secret of at least 32 characters, and `DATABASE_URL` points to PostgreSQL.
+
+### Back up and migrate existing SQLite data
+
+Before copying an existing SQLite database, create a backup and verify that it opens cleanly. Keep that backup until the team checks the migrated data. Do not run the migration against a PostgreSQL database that already has users, organization codes, or complaints; the script deliberately refuses that condition.
+
+From the `Backend` directory, first back up the SQLite source and confirm SQLite reports `ok`:
+
+```powershell
+Copy-Item .\ccirs.db .\ccirs-before-migration.db
+uv run python -c "import sqlite3; db=sqlite3.connect('ccirs-before-migration.db'); print(db.execute('PRAGMA integrity_check').fetchone()[0]); db.close()"
+```
+
+Then set `DATABASE_URL` to the new PostgreSQL database and run:
+
+```powershell
+uv run python scripts/migrate_sqlite_to_postgres.py `
+  --source .\ccirs.db `
+  --backup-file .\ccirs-before-migration.db
+```
+
+The migration checks SQLite integrity and foreign keys, verifies that the backup contains the same rows as the source, copies IDs and complaint data, maps department IDs, and resets PostgreSQL ID sequences. After migration, export a PostgreSQL backup with `pg_dump --format=custom --no-owner --file=ccirs-post-migration.dump "$env:DATABASE_URL"` and restore it to a disposable database to verify the PostgreSQL backup process.
+
+For the live database, enable the hosting provider's scheduled backups and retention policy. Periodically restore one backup to a disposable database and run the smoke checks before relying on it.
+
+### Build and deploy the API container
+
+The container serves the API and model; deploy the frontend separately and set its exact origin in `CCIRS_CORS_ORIGINS`.
+
+From the repository root:
+
+```powershell
+docker build -f Backend/Dockerfile -t ccirs-backend .
+```
+
+Configure `CCIRS_ENV=production`, `CCIRS_SECRET_KEY`, `DATABASE_URL`, and `CCIRS_CORS_ORIGINS` in the hosting provider's secret/environment settings. Do not put production secrets in Git or in the image. Expose port `8000`, configure the host health check to call `/health`, and ensure the host can reach the managed PostgreSQL service. Enable the provider's HTTPS endpoint and use the public HTTPS URL for the browser app. The API loads the `.joblib` artifact from the image at startup.
+
+### Live smoke test and release checklist
+
+Set a dedicated test student's credentials as environment variables; the smoke script does not create, edit, or delete complaints:
+
+```powershell
+$env:CCIRS_BASE_URL = "https://your-api-host"
+$env:CCIRS_SMOKE_STUDENT_EMAIL = "smoke-test-student@example.org"
+$env:CCIRS_SMOKE_STUDENT_PASSWORD = "use-a-secret-from-your-host"
+uv run python scripts/smoke_test.py
+```
+
+To check the SRS ordinary-API target, run the non-mutating list-endpoint load check against the deployed API:
+
+```powershell
+uv run python scripts/load_test.py
+```
+
+The SRS nine-item MVP checklist is covered by the API and test suite: secure registration/login; persisted complaint submission; student-only complaint listing; admin complaint listing; admin status updates; hashed-password checks; IDOR protection; student denial from admin endpoints; and passing backend Pytest tests. Before the Day 12 demo, the team should also confirm `/health` and authenticated prediction work on the deployed host; prediction leaves complaints unchanged and meets the three-second target; Arwa reviews the dataset/model privacy and security; Musfira verifies the form uses the suggestion while keeping the student's category choice; and a database backup has been restored successfully to a disposable database. A real cloud deployment and these human sign-offs require the team's hosting account, PostgreSQL credentials, and participation.
+
 ## Database
 
-SQLite is stored at `Backend/ccirs.db`. Tables are created automatically at startup. Existing database data is preserved.
+With no `DATABASE_URL`, SQLite is stored at `Backend/ccirs.db`. Tables are created automatically at startup. Existing database data is preserved. With a PostgreSQL URL, the same tables and API operations are created/used in PostgreSQL.
 
 ## Admin registration codes
 
@@ -130,7 +188,7 @@ The system aims to provide a simple, organized, and secure way to submit, track,
 
 - Frontend: HTML, CSS, JavaScript
 - Backend: Python / FastAPI
-- Database: SQLite
+- Database: SQLite for local development; PostgreSQL for deployment
 - AI/ML: Python-based model
 - Version Control: Git & GitHub
 
