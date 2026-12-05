@@ -1,9 +1,12 @@
 
+from pathlib import Path
+
 import pandas as pd
 import matplotlib.pyplot as plt
 
 # Load the cleaned complaint dataset
-df = pd.read_csv("data/cleaned_complaints.csv")
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+df = pd.read_csv(BACKEND_DIR / "data" / "cleaned_complaints.csv")
 
 # Count complaints in each category
 category_counts = df["category"].value_counts()

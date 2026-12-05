@@ -1,9 +1,12 @@
 
+from pathlib import Path
+
 import pandas as pd
 from sklearn.model_selection import train_test_split
 
 # Load cleaned dataset
-df = pd.read_csv("data/cleaned_complaints.csv")
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+df = pd.read_csv(BACKEND_DIR / "data" / "cleaned_complaints.csv")
 
 # Separate input features and target labels
 X = df["complaint_text"]

@@ -152,7 +152,7 @@ The registration form sends the code as `admin_code`. The backend accepts that f
 From the `Backend` directory, provision a registration code in the SQLite database:
 
 ```powershell
-uv run python create_organization_code.py
+uv run python scripts/create_organization_code.py
 ```
 
 The command prints a randomly generated code once. Share it with the intended tester through a private channel; do not commit it. The database stores only its hash, and each code is consumed atomically after one successful admin registration. A failed registration does not consume the code. Run the command against the same backend database the frontend is using.
