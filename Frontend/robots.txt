@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /html/admin-dashboard.html
+Disallow: /html/student-dashboard.html
+Disallow: /html/admin-login.html
+Disallow: /html/admin-register.html
+Disallow: /html/complaint.html
+
+Sitemap: https://ccirs-campus.vercel.app/sitemap.xml
