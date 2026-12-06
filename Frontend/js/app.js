@@ -57,25 +57,48 @@
       return "https://ccirs-backend.vercel.app";
     })();
 
-  function getToken() {
-    return localStorage.getItem("ccirs_token");
+  function getPageRole() {
+    var page = document.body ? document.body.getAttribute("data-page") : "";
+    if (page === "admin-dashboard") return "admin";
+    if (page === "student-dashboard" || page === "complaint") return "student";
+    if (page === "login") {
+      var loginForm = document.getElementById("login-form");
+      if (loginForm && loginForm.dataset.role === "admin") return "admin";
+    }
+    return "student";
   }
 
-  function setToken(token) {
-    localStorage.setItem("ccirs_token", token);
+  function tokenStorageKey(role) {
+    return (role || getPageRole()) === "admin"
+      ? "ccirs_token_admin"
+      : "ccirs_token_student";
   }
 
-  function clearToken() {
+  function getToken(role) {
+    return localStorage.getItem(tokenStorageKey(role));
+  }
+
+  function setToken(token, role) {
+    var targetRole = role || getPageRole();
+    localStorage.setItem(tokenStorageKey(targetRole), token);
     localStorage.removeItem("ccirs_token");
     localStorage.removeItem("ccirs_role");
   }
 
-  function setRole(role) {
-    localStorage.setItem("ccirs_role", role);
+  function clearToken(role) {
+    localStorage.removeItem(tokenStorageKey(role));
+    localStorage.removeItem("ccirs_token");
+    localStorage.removeItem("ccirs_role");
   }
 
-  function getRole() {
-    return localStorage.getItem("ccirs_role");
+  function initLogoutLinks() {
+    document.querySelectorAll(".nav-actions a").forEach(function (link) {
+      if (link.textContent.trim().toLowerCase() === "log out") {
+        link.addEventListener("click", function () {
+          clearToken(getPageRole());
+        });
+      }
+    });
   }
 
   /* ---------- Validators ---------- */
@@ -389,8 +412,8 @@
               response.status === 401 &&
               path.indexOf("/auth/login") === -1
             ) {
-              clearToken();
-              var role = getRole();
+              var role = getPageRole();
+              clearToken(role);
               window.setTimeout(function () {
                 window.location.href =
                   role === "admin" ? "admin-login.html" : "login.html";
@@ -411,8 +434,8 @@
 
   function initStudentDashboard() {
     var table = document.querySelector(".data-table");
-    var token = getToken();
-    if (!token || getRole() !== "student") {
+    var token = getToken("student");
+    if (!token) {
       window.location.href = "login.html";
       return;
     }
@@ -472,7 +495,7 @@
     }
 
     function handleAuthExpired() {
-      clearToken();
+      clearToken("student");
       window.location.href = "login.html";
     }
 
@@ -724,8 +747,8 @@
 
   function initAdminDashboard() {
     var table = document.querySelector(".data-table");
-    var token = getToken();
-    if (!table || getRole() !== "admin" || !token) {
+    var token = getToken("admin");
+    if (!table || !token) {
       window.location.href = "admin-login.html";
       return;
     }
@@ -778,7 +801,7 @@
 
     function handleUnauthorized(status) {
       if (status !== 401) return false;
-      clearToken();
+      clearToken("admin");
       window.location.href = "admin-login.html";
       return true;
     }
@@ -1156,8 +1179,7 @@
                 );
                 return;
               }
-              setToken(result.data.access_token);
-              setRole(actualRole);
+              setToken(result.data.access_token, actualRole);
 
               showAlert(
                 alertBox,
@@ -1456,7 +1478,7 @@
         suggestButton.addEventListener("click", function () {
           hideAlert(alertBox);
           var description = descriptionInput.value.trim();
-          var token = getToken();
+          var token = getToken("student");
 
           if (!token) {
             showAlert(alertBox, "error", "Please log in first.");
@@ -1536,7 +1558,7 @@
             return;
           }
 
-          var token = getToken();
+          var token = getToken("student");
           if (!token) {
             showAlert(alertBox, "error", "Please log in first.");
             setTimeout(function () {
@@ -1583,7 +1605,7 @@
                   "error",
                   "Session expired. Please log in again.",
                 );
-                clearToken();
+                clearToken("student");
                 setTimeout(function () {
                   window.location.href = "login.html";
                 }, 1200);
@@ -1620,6 +1642,7 @@
     initSelects();
     initPasswordToggles();
     initCharCounters();
+    initLogoutLinks();
     initPage();
   });
 })();
