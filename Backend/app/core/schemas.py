@@ -148,6 +148,37 @@ class AdminRegister(BaseModel):
         return value.strip().lower() if isinstance(value, str) else value
 
 
+class ChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=1000)
+
+    @field_validator("content")
+    @classmethod
+    def strip_content(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Chat history messages must not be blank")
+        return value
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=1000)
+    history: list[ChatMessage] = Field(default_factory=list, max_length=10)
+
+    @field_validator("message")
+    @classmethod
+    def strip_message(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Message must not be blank")
+        return value
+
+
+class ChatResponse(BaseModel):
+    reply: str
+    advisory_only: Literal[True] = True
+
+
 class ComplaintUpdate(BaseModel):
     status: ComplaintStatus | None = None
     department: DepartmentName | None = None

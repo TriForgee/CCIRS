@@ -83,6 +83,26 @@ FastAPI loads this trusted model file during startup. If the artifact is missing
 
 `notebooks/03_baseline_classifier.ipynb` documents the Day 8 baseline for comparison.
 
+### AI support chatbot
+
+Authenticated students and admins can use the read-only `POST /chat` endpoint.
+Students' recent complaint summaries, or admins' aggregate complaint statistics,
+are sent to Groq to generate replies. Do not include sensitive information in
+chat messages. The chatbot does not create, edit, assign, or delete complaints.
+
+Set `GROQ_API_KEY` in the local environment or hosting provider's secret settings.
+`CCIRS_CHAT_MODEL` and `CCIRS_CHAT_TIMEOUT_SECONDS` are optional; the defaults are
+shown in `.env.example`. The default model is `openai/gpt-oss-20b`, listed for the
+Groq Developer plan in the [supported models](https://console.groq.com/docs/models).
+The endpoint returns `503` until an API key is configured,
+and is limited by the existing per-IP authentication rate limiter. `httpx` is
+already included in the backend dependencies.
+
+The floating widget is included on the student dashboard, new-complaint page, and
+admin dashboard. It uses the role-specific browser token and the same deployed API
+base URL as the main frontend. Add the configured API key to both local development
+and production environments as needed; never commit the key.
+
 ## Days 11–12: PostgreSQL, deployment, and sign-off
 
 The API keeps the same routes and data helpers while selecting its database from `DATABASE_URL`. Leave `DATABASE_URL` blank for local SQLite. Set it to a PostgreSQL URL for hosting. PostgreSQL requests use a bounded connection pool (`CCIRS_DB_POOL_SIZE`, default 50); configure it to stay within the database provider's connection limit. In production, startup refuses to run unless `CCIRS_ENV=production`, `CCIRS_SECRET_KEY` is a unique secret of at least 32 characters, and `DATABASE_URL` points to PostgreSQL.

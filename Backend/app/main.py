@@ -21,6 +21,8 @@ from app.core.schemas import (
     ComplaintUpdate,
     CategoryPredictionRequest,
     CategoryPredictionResponse,
+    ChatRequest,
+    ChatResponse,
 )
 from app.core.database import (
     DATABASE_INTEGRITY_ERRORS,
@@ -44,6 +46,12 @@ from app.core.auth import create_access_token, decode_access_token
 from app.core.config import validate_runtime_configuration
 from app.core.predictor import load_classifier, predict_category as run_category_prediction
 from app.core.rate_limit import require_auth_rate_limit
+from app.core.chatbot import (
+    ChatbotNotConfigured,
+    ChatbotTimeout,
+    ChatbotUpstreamError,
+    generate_chat_reply,
+)
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
@@ -158,6 +166,37 @@ def predict_complaint_category(
         "confidence": confidence,
         "advisory_only": True,
     }
+
+
+@app.post("/chat", response_model=ChatResponse)
+def chat_with_assistant(
+    chat_request: ChatRequest,
+    current_user: dict = Depends(get_current_user),
+    _rate_limit: None = Depends(require_auth_rate_limit("chat")),
+):
+    try:
+        reply = generate_chat_reply(
+            current_user,
+            chat_request.message,
+            chat_request.history,
+        )
+    except ChatbotNotConfigured as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The AI assistant is not configured",
+        ) from error
+    except ChatbotTimeout as error:
+        raise HTTPException(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            detail="The AI assistant timed out",
+        ) from error
+    except ChatbotUpstreamError as error:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="The AI assistant provider is unavailable",
+        ) from error
+
+    return {"reply": reply, "advisory_only": True}
 
 
 @app.post("/complaints")
