@@ -430,6 +430,12 @@ def login_user(
             detail="Invalid email or password"
         )
 
+    if user.expected_role is not None and db_user[5] != user.expected_role:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid email or password"
+        )
+
     access_token = create_access_token({
         "sub": str(db_user[0]),
         "role": db_user[5]

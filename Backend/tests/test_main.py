@@ -473,3 +473,56 @@ def test_login_rate_limiting_and_security_headers(isolated_database, monkeypatch
         )
         assert blocked.status_code == 429
         assert int(blocked.headers["retry-after"]) >= 1
+
+
+def test_login_with_mismatched_expected_role_returns_generic_401(isolated_database):
+    database.create_admin(
+        "Portal Admin",
+        "portal-admin@example.com",
+        hash_password("AdminPassword123"),
+    )
+
+    with TestClient(app) as client:
+        client.post(
+            "/auth/register",
+            json={
+                "name": "Portal Student",
+                "student_id": "PORTAL-001",
+                "email": "portal-student@example.com",
+                "password": "Password123",
+            },
+        )
+
+        admin_on_student_portal = client.post(
+            "/auth/login",
+            json={
+                "email": "portal-admin@example.com",
+                "password": "AdminPassword123",
+                "expected_role": "student",
+            },
+        )
+        assert admin_on_student_portal.status_code == 401
+        assert admin_on_student_portal.json() == {"detail": "Invalid email or password"}
+
+        student_on_admin_portal = client.post(
+            "/auth/login",
+            json={
+                "email": "portal-student@example.com",
+                "password": "Password123",
+                "expected_role": "admin",
+            },
+        )
+        assert student_on_admin_portal.status_code == 401
+        assert student_on_admin_portal.json() == {"detail": "Invalid email or password"}
+
+        admin_on_admin_portal = client.post(
+            "/auth/login",
+            json={
+                "email": "portal-admin@example.com",
+                "password": "AdminPassword123",
+                "expected_role": "admin",
+            },
+        )
+        assert admin_on_admin_portal.status_code == 200
+        assert admin_on_admin_portal.json()["role"] == "admin"
+        assert admin_on_admin_portal.json()["access_token"]

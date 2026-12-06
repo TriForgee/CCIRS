@@ -1152,6 +1152,7 @@
         var body = {
           email: document.getElementById("email").value.trim(),
           password: document.getElementById("password").value,
+          expected_role: role === "admin" ? "admin" : "student",
         };
 
         apiFetch(API_BASE + "/auth/login", {
@@ -1173,9 +1174,7 @@
                 showAlert(
                   alertBox,
                   "error",
-                  role === "admin"
-                    ? "This account is not an administrator."
-                    : "This account has staff privileges. Please use admin login.",
+                  "Invalid email or password.",
                 );
                 return;
               }
