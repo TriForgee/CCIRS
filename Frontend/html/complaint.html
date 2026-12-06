@@ -19,9 +19,11 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
     <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="../css/chatbot.css">
 
     <script src="../js/script.js" defer></script>
     <script src="../js/app.js" defer></script>
+    <script src="../js/chatbot.js" defer></script>
   </head>
 
 <body data-page="complaint">
@@ -78,6 +80,16 @@
             <p class="field-hint" id="description-hint">Say what is wrong and where. Between 10 and 500 characters.</p>
             <p class="counter" id="description-count"></p>
             <p class="field-error" id="description-error" hidden></p>
+            <button class="btn btn-secondary" id="suggest-category-btn" type="button">
+              Suggest a category with AI
+            </button>
+            <p class="field-hint">The suggestion is optional. Review it and choose a category yourself.</p>
+            <div id="category-suggestion-result" class="alert alert-info" role="status" hidden>
+              <span id="category-suggestion-text"></span>
+              <button class="btn btn-secondary btn-sm" id="apply-category-suggestion" type="button">
+                Use suggestion
+              </button>
+            </div>
           </div>
 
           <button class="btn btn-primary btn-lg btn-block" id="submit-btn" type="submit">Submit complaint</button>

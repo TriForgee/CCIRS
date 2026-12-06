@@ -6,9 +6,10 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-SECRET_KEY = os.getenv("CCIRS_SECRET_KEY")
-if not SECRET_KEY:
-    raise RuntimeError("CCIRS_SECRET_KEY is required")
+SECRET_KEY = os.getenv(
+    "CCIRS_SECRET_KEY",
+    "development-only-secret-key-change-before-production-ccirs-2026",
+)
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("CCIRS_ACCESS_TOKEN_MINUTES", "30"))
 

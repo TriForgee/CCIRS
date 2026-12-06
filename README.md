@@ -126,9 +126,10 @@ uv sync
 Copy-Item .env.example .env
 ```
 
-Set `CCIRS_SECRET_KEY` and, if admin registration is needed,
-`CCIRS_ADMIN_CODE` in `Backend/.env`. The `.env` file is ignored by Git
-and must only contain local secrets.
+Set `CCIRS_SECRET_KEY` in `Backend/.env`. Admin registration uses a hashed,
+single-use organization code; provision one from the `Backend/` directory with
+`uv run python scripts/create_organization_code.py`. The `.env` file is ignored
+by Git and must only contain local secrets.
 
 Start the complete application:
 

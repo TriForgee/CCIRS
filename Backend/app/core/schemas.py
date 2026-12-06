@@ -1,22 +1,33 @@
+from enum import Enum
 from typing import Literal
-from pydantic import AliasChoices, BaseModel, Field, EmailStr, field_validator, model_validator
+
+from pydantic import (
+    AliasChoices,
+    BaseModel,
+    EmailStr,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 from app.core.constants import CATEGORIES, DEPARTMENTS, STUDENT_DEPARTMENTS
 
-Category = str
+
+def _string_enum(name: str, values: tuple[str, ...]) -> type[Enum]:
+    return Enum(name, {f"VALUE_{index}": value for index, value in enumerate(values)}, type=str)
+
+
+Category = _string_enum("Category", CATEGORIES)
+DepartmentName = _string_enum("DepartmentName", DEPARTMENTS)
+StudentDepartmentName = _string_enum("StudentDepartmentName", STUDENT_DEPARTMENTS)
+AdminDepartment = DepartmentName | Literal["All"]
 
 ComplaintStatus = Literal["Pending", "In Progress", "Resolved"]
-DepartmentName = str
+
+
 class ComplaintCreate(BaseModel):
     description: str = Field(min_length=10, max_length=500)
     category: Category
-
-    @field_validator("category")
-    @classmethod
-    def validate_category(cls, value: str) -> str:
-        if value not in CATEGORIES:
-            raise ValueError("Choose a valid complaint category")
-        return value
 
     @field_validator("description")
     @classmethod
@@ -26,10 +37,29 @@ class ComplaintCreate(BaseModel):
             raise ValueError("Complaint description must contain at least 10 characters")
         return value
 
+
+class CategoryPredictionRequest(BaseModel):
+    description: str = Field(min_length=10, max_length=500)
+
+    @field_validator("description")
+    @classmethod
+    def validate_description(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 10:
+            raise ValueError("Complaint description must contain at least 10 characters")
+        return value
+
+
+class CategoryPredictionResponse(BaseModel):
+    suggested_category: Category
+    confidence: float = Field(ge=0, le=1)
+    advisory_only: Literal[True] = True
+
+
 class UserRegister(BaseModel):
     name: str = Field(min_length=2, max_length=100)
     student_id: str = Field(min_length=1, max_length=50)
-    department: str
+    department: StudentDepartmentName | None = None
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
 
@@ -41,21 +71,16 @@ class UserRegister(BaseModel):
             raise ValueError("Value must not be blank")
         return value
 
-    @field_validator("department")
-    @classmethod
-    def validate_student_department(cls, value: str) -> str:
-        if value not in STUDENT_DEPARTMENTS:
-            raise ValueError("Choose a valid student department")
-        return value
-
     @field_validator("email", mode="before")
     @classmethod
     def normalize_email(cls, value):
         return value.strip().lower() if isinstance(value, str) else value
 
+
 class UserLogin(BaseModel):
     email: EmailStr
     password: str
+    expected_role: Literal["student", "admin"] | None = None
 
     @field_validator("email", mode="before")
     @classmethod
@@ -67,21 +92,9 @@ class ComplaintStatusUpdate(BaseModel):
     status: ComplaintStatus | None = None
     department: DepartmentName | None = None
 
-    @field_validator("department")
-    @classmethod
-    def validate_department(cls, value: str | None) -> str | None:
-        if value is not None and value not in DEPARTMENTS:
-            raise ValueError("Choose a valid department")
-        return value
-
     @model_validator(mode="after")
     def require_an_update(self):
-        fields_set = self.model_fields_set
-        if not fields_set or (
-            self.status is None
-            and self.department is None
-            and "department" not in fields_set
-        ):
+        if not self.model_fields_set.intersection({"status", "department"}):
             raise ValueError("Provide a status or department to update")
         return self
 
@@ -89,13 +102,6 @@ class ComplaintStatusUpdate(BaseModel):
 class StudentComplaintUpdate(BaseModel):
     category: Category | None = None
     description: str | None = Field(default=None, min_length=10, max_length=500)
-
-    @field_validator("category")
-    @classmethod
-    def validate_category(cls, value: str | None) -> str | None:
-        if value is not None and value not in CATEGORIES:
-            raise ValueError("Choose a valid complaint category")
-        return value
 
     @field_validator("description")
     @classmethod
@@ -109,16 +115,16 @@ class StudentComplaintUpdate(BaseModel):
 
     @model_validator(mode="after")
     def require_an_update(self):
-        if self.category is None and self.description is None:
+        if not self.model_fields_set.intersection({"category", "description"}):
             raise ValueError("Provide a category or description to update")
         return self
 
 
 class AdminRegister(BaseModel):
     name: str = Field(min_length=2, max_length=100)
+    department: AdminDepartment
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
-    department: str
     organization_code: str = Field(
         min_length=1,
         max_length=128,
@@ -138,29 +144,58 @@ class AdminRegister(BaseModel):
     def normalize_email(cls, value):
         return value.strip().lower() if isinstance(value, str) else value
 
-    @field_validator("department")
+
+class ChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=1000)
+
+    @field_validator("content")
     @classmethod
-    def validate_department(cls, value: str) -> str:
-        if value != "All" and value not in DEPARTMENTS:
-            raise ValueError("Choose a valid department or All")
+    def strip_content(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Chat history messages must not be blank")
         return value
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=1000)
+    history: list[ChatMessage] = Field(default_factory=list, max_length=10)
+
+    @field_validator("message")
+    @classmethod
+    def strip_message(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Message must not be blank")
+        return value
+
+
+class ChatResponse(BaseModel):
+    reply: str
+    advisory_only: Literal[True] = True
 
 
 class ComplaintUpdate(BaseModel):
-    category: Category
-    description: str = Field(min_length=10, max_length=500)
-
-    @field_validator("category")
-    @classmethod
-    def validate_category(cls, value: str) -> str:
-        if value not in CATEGORIES:
-            raise ValueError("Choose a valid complaint category")
-        return value
+    status: ComplaintStatus | None = None
+    department: DepartmentName | None = None
+    category: Category | None = None
+    description: str | None = Field(default=None, min_length=10, max_length=500)
 
     @field_validator("description")
     @classmethod
-    def validate_update_description(cls, value: str) -> str:
+    def validate_update_description(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
         value = value.strip()
         if len(value) < 10:
             raise ValueError("Complaint description must contain at least 10 characters")
         return value
+
+    @model_validator(mode="after")
+    def require_an_update(self):
+        if not self.model_fields_set.intersection(
+            {"status", "department", "category", "description"}
+        ):
+            raise ValueError("Provide at least one complaint field to update")
+        return self

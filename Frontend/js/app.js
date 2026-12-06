@@ -29,7 +29,7 @@
         return window.location.protocol + "//" + hostname + ":8000";
       }
 
-      return window.location.origin;
+      return "https://ccirs-backend.vercel.app";
     })();
 
   function getToken() {
@@ -38,10 +38,14 @@
 
   function setToken(token) {
     localStorage.setItem("ccirs_token", token);
+    localStorage.removeItem("ccirs_token_admin");
+    localStorage.removeItem("ccirs_token_student");
   }
 
   function clearToken() {
     localStorage.removeItem("ccirs_token");
+    localStorage.removeItem("ccirs_token_admin");
+    localStorage.removeItem("ccirs_token_student");
     localStorage.removeItem("ccirs_role");
     localStorage.removeItem("ccirs_user_name");
     localStorage.removeItem("ccirs_admin_type");
@@ -1335,6 +1339,7 @@
         var body = {
           email: document.getElementById("email").value.trim(),
           password: document.getElementById("password").value,
+          expected_role: role,
         };
 
         apiFetch(API_BASE + "/auth/login", {
@@ -1651,6 +1656,17 @@
     if (page === "complaint") {
       var alertBox = document.getElementById("form-alert");
       var submitButton = document.getElementById("submit-btn");
+      var suggestionButton = document.getElementById("suggest-category-btn");
+      var suggestionResult = document.getElementById(
+        "category-suggestion-result",
+      );
+      var suggestionText = document.getElementById("category-suggestion-text");
+      var applySuggestionButton = document.getElementById(
+        "apply-category-suggestion",
+      );
+      var categorySelect = document.getElementById("category");
+      var descriptionInput = document.getElementById("description");
+      var currentSuggestion = null;
 
       var complaintRules = {
         category: [Check.required("Category")],
@@ -1662,6 +1678,90 @@
       };
 
       liveValidate(complaintRules);
+
+      if (
+        suggestionButton &&
+        suggestionResult &&
+        suggestionText &&
+        applySuggestionButton &&
+        categorySelect &&
+        descriptionInput
+      ) {
+        suggestionButton.addEventListener("click", function () {
+          hideAlert(alertBox);
+          suggestionResult.hidden = true;
+          var token = getToken();
+          if (!token) {
+            showAlert(alertBox, "error", "Please log in first.");
+            return;
+          }
+          if (descriptionInput.value.trim().length < 10) {
+            showAlert(
+              alertBox,
+              "error",
+              "Enter at least 10 characters before requesting a suggestion.",
+            );
+            descriptionInput.focus();
+            return;
+          }
+
+          setLoading(suggestionButton, true, "Suggesting...");
+          apiFetch(API_BASE + "/predict-category", {
+            method: "POST",
+            headers: authHeaders(token),
+            body: JSON.stringify({
+              description: descriptionInput.value.trim(),
+            }),
+          })
+            .then(function (response) {
+              setLoading(suggestionButton, false);
+              if (
+                response.status !== 200 ||
+                !response.data ||
+                !response.data.suggested_category
+              ) {
+                showAlert(
+                  alertBox,
+                  "error",
+                  (response.data && response.data.detail) ||
+                    "Could not suggest a category.",
+                );
+                return;
+              }
+              var confidence = Math.round(
+                Number(response.data.confidence || 0) * 100,
+              );
+              currentSuggestion = response.data.suggested_category;
+              suggestionText.textContent =
+                "Suggested category: " +
+                currentSuggestion +
+                " (" +
+                confidence +
+                "% confidence).";
+              suggestionResult.hidden = false;
+              applySuggestionButton.focus();
+            })
+            .catch(function () {
+              setLoading(suggestionButton, false);
+              showAlert(
+                alertBox,
+                "error",
+                "Could not connect to the category suggestion service.",
+              );
+            });
+        });
+        applySuggestionButton.addEventListener("click", function () {
+          if (!currentSuggestion) return;
+          categorySelect.value = currentSuggestion;
+          categorySelect.dispatchEvent(new Event("change", { bubbles: true }));
+          suggestionResult.hidden = true;
+          currentSuggestion = null;
+        });
+        descriptionInput.addEventListener("input", function () {
+          suggestionResult.hidden = true;
+          currentSuggestion = null;
+        });
+      }
 
       document
         .getElementById("complaint-form")
