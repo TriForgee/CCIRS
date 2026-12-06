@@ -21,7 +21,8 @@ The system aims to provide a simple, organized, and secure way to submit, track,
 - Complaint submission
 - Complaint tracking
 - Admin dashboard
-- Complaint status management
+- Overall and department-scoped admin dashboards
+- Complaint assignment and status management
 - Role-based access control
 - Secure authentication
 - Security testing and vulnerability assessment
@@ -70,6 +71,10 @@ Frontend/
 The HTML pages share `css/style.css` for the design system and `js/script.js` for navigation.
 `js/app.js` provides shared form validation, password controls, character counters, API-backed
 dashboard interactions, and page-level interactions.
+
+Admin registration and dashboard behavior uses the backend's shared `/meta` lists. One Overall
+Admin can route unassigned complaints to departments; Department Admins only see and update
+complaints assigned to their own department.
 
 ## Run the application
 

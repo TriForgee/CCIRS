@@ -15,32 +15,7 @@
   "use strict";
 
   /* ---------- Configuration (shared lists) ---------- */
-  var CATEGORIES = [
-    "IT_Network",
-    "Electrical",
-    "Plumbing_Water",
-    "Classroom_Equipment",
-    "Facilities_Infrastructure",
-    "Cleanliness_Sanitation",
-    "Safety_Security",
-    "Transport",
-  ];
-  var DEPARTMENTS = [
-    "Maintenance",
-    "Administration",
-    "Transport",
-    "IT Services",
-    "Student Affairs",
-  ];
-  var STUDENT_DEPARTMENTS = [
-    "Computer Software Engineering",
-    "Computer Science",
-    "Telecommunication",
-    "Electric Engineering",
-    "Civic Engineering",
-    "NSH",
-    "Artifical Intelligent",
-  ];
+  var APP_META = null;
   var STATUSES = ["Pending", "In Progress", "Resolved"];
 
   /* ---------- API Config ---------- */
@@ -68,6 +43,130 @@
   function clearToken() {
     localStorage.removeItem("ccirs_token");
     localStorage.removeItem("ccirs_role");
+    localStorage.removeItem("ccirs_user_name");
+    localStorage.removeItem("ccirs_admin_type");
+    localStorage.removeItem("ccirs_department");
+  }
+
+  function initLogoutConfirmation(page) {
+    var triggers = document.querySelectorAll("[data-session-action]");
+    var dialog = document.getElementById("logout-confirm-dialog");
+    var cancelButton = dialog
+      ? dialog.querySelector("[data-logout-cancel]")
+      : null;
+    var confirmButton = dialog
+      ? dialog.querySelector("[data-session-confirm]")
+      : null;
+    var title = dialog ? dialog.querySelector("#logout-confirm-title") : null;
+    var message = dialog
+      ? dialog.querySelector("#logout-confirm-message")
+      : null;
+    var errorMessage = dialog ? dialog.querySelector("[data-logout-error]") : null;
+    var activeTrigger = null;
+    var pendingAction = "logout";
+    var requestInProgress = false;
+    if (
+      !triggers.length ||
+      !dialog ||
+      !cancelButton ||
+      !confirmButton ||
+      !title ||
+      !message ||
+      !errorMessage ||
+      typeof dialog.showModal !== "function"
+    ) {
+      return;
+    }
+
+    triggers.forEach(function (trigger) {
+      trigger.addEventListener("click", function () {
+        if (dialog.open) return;
+        activeTrigger = trigger;
+        pendingAction = trigger.getAttribute("data-session-action");
+        var signingOut = pendingAction === "signout";
+        title.textContent = signingOut ? "Sign out permanently?" : "Log out?";
+        message.textContent = signingOut
+          ? "Signing out disables this account. You must register again to use it. Your complaints will remain saved for administrators."
+          : "Are you sure you want to log out? Your complaints will remain saved.";
+        confirmButton.textContent = signingOut ? "Sign out" : "Log out";
+        errorMessage.textContent = "";
+        errorMessage.hidden = true;
+        dialog.showModal();
+      });
+    });
+    cancelButton.addEventListener("click", function () {
+      dialog.close();
+    });
+    dialog.addEventListener("cancel", function (event) {
+      if (requestInProgress) event.preventDefault();
+    });
+    dialog.addEventListener("close", function () {
+      if (activeTrigger) activeTrigger.focus();
+    });
+    confirmButton.addEventListener("click", function () {
+      if (pendingAction !== "signout") {
+        clearToken();
+        window.location.replace(
+          page === "admin-dashboard" ? "admin-login.html" : "login.html",
+        );
+        return;
+      }
+
+      requestInProgress = true;
+      confirmButton.disabled = true;
+      cancelButton.disabled = true;
+      confirmButton.textContent = "Signing out...";
+      errorMessage.hidden = true;
+      apiFetch(API_BASE + "/auth/signout", {
+        method: "POST",
+        headers: authHeaders(getToken()),
+      })
+        .then(function (response) {
+          if (response.status === 200) {
+            clearToken();
+            window.location.replace(
+              page === "admin-dashboard" ? "admin-register.html" : "register.html",
+            );
+            return;
+          }
+          if (response.status === 401) {
+            clearToken();
+            window.location.replace(
+              page === "admin-dashboard" ? "admin-login.html" : "login.html",
+            );
+            return;
+          }
+          errorMessage.textContent =
+            response.detail || "Could not sign out. Please try again.";
+          errorMessage.hidden = false;
+          requestInProgress = false;
+          confirmButton.disabled = false;
+          cancelButton.disabled = false;
+          confirmButton.textContent = "Sign out";
+        })
+        .catch(function () {
+          errorMessage.textContent =
+            "Could not connect to the server. Please try again.";
+          errorMessage.hidden = false;
+          requestInProgress = false;
+          confirmButton.disabled = false;
+          cancelButton.disabled = false;
+          confirmButton.textContent = "Sign out";
+        });
+    });
+  }
+
+  function setUserName(name) {
+    localStorage.setItem("ccirs_user_name", name);
+  }
+
+  function showDashboardUserName(userName) {
+    var greeting = document.getElementById("dashboard-user-name");
+    var name = userName || localStorage.getItem("ccirs_user_name");
+
+    if (greeting && name) {
+      greeting.textContent = "Welcome, " + name;
+    }
   }
 
   function setRole(role) {
@@ -222,12 +321,18 @@
   }
 
   /* ---------- Widgets ---------- */
-  function fillSelect(select, items, placeholderText) {
+  function fillSelect(select, items, placeholderText, includeOverallAdmin) {
     if (!select || !Array.isArray(items)) return;
     var first = document.createElement("option");
     first.value = "";
     first.textContent = placeholderText;
     select.append(first);
+    if (includeOverallAdmin) {
+      var overallOption = document.createElement("option");
+      overallOption.value = "All";
+      overallOption.textContent = "All departments (Overall Admin)";
+      select.append(overallOption);
+    }
     items.forEach(function (item) {
       var option = document.createElement("option");
       option.value = item;
@@ -236,11 +341,11 @@
     });
   }
 
-  function initSelects() {
+  function initSelects(meta) {
     var lists = {
-      categories: CATEGORIES,
-      departments: DEPARTMENTS,
-      studentDepartments: STUDENT_DEPARTMENTS,
+      categories: meta.categories,
+      departments: meta.departments,
+      studentDepartments: meta.student_departments,
       statuses: STATUSES,
     };
     document
@@ -248,7 +353,13 @@
       .forEach(function (select) {
         var items = lists[select.dataset.options];
         if (!items) return;
-        fillSelect(select, items, select.dataset.placeholder || "Select");
+        fillSelect(
+          select,
+          items,
+          select.dataset.placeholder || "Select",
+          select.dataset.overallAdminOption !== undefined &&
+            !meta.overall_admin_exists,
+        );
       });
   }
 
@@ -389,8 +500,8 @@
               response.status === 401 &&
               path.indexOf("/auth/login") === -1
             ) {
-              clearToken();
               var role = getRole();
+              clearToken();
               window.setTimeout(function () {
                 window.location.href =
                   role === "admin" ? "admin-login.html" : "login.html";
@@ -416,6 +527,7 @@
       window.location.href = "login.html";
       return;
     }
+    showDashboardUserName();
     if (!table) return;
 
     var tbody = table.querySelector("tbody");
@@ -722,13 +834,58 @@
       });
   }
 
-  function initAdminDashboard() {
+  function initAdminDashboard(profile) {
     var table = document.querySelector(".data-table");
     var token = getToken();
+    var alertBox = document.getElementById("dashboard-alert");
     if (!table || getRole() !== "admin" || !token) {
       window.location.href = "admin-login.html";
       return;
     }
+    if (!profile) {
+      apiFetch(API_BASE + "/auth/me", { headers: authHeaders(token) })
+        .then(function (response) {
+          if (response.status === 401) return;
+          if (
+            response.status !== 200 ||
+            !response.data ||
+            response.data.role !== "admin"
+          ) {
+            showAlert(
+              alertBox,
+              "error",
+              (response.data && response.data.detail) ||
+                "Could not load administrator profile.",
+            );
+            return;
+          }
+          initAdminDashboard(response.data);
+        })
+        .catch(function () {
+          showAlert(alertBox, "error", "Could not connect to the server.");
+        });
+      return;
+    }
+
+    var isOverallAdmin = profile.admin_type === "overall";
+    var adminDepartment = profile.department;
+    if (
+      (!isOverallAdmin && profile.admin_type !== "department") ||
+      (!isOverallAdmin && !APP_META.departments.includes(adminDepartment))
+    ) {
+      showAlert(alertBox, "error", "Administrator profile is not configured.");
+      return;
+    }
+    setUserName(profile.name);
+    showDashboardUserName(profile.name);
+    var dashboardTitle = document.getElementById("admin-dashboard-title");
+    var adminScope = document.getElementById("admin-scope-label");
+    dashboardTitle.textContent = isOverallAdmin
+      ? "All Complaints"
+      : adminDepartment + " Complaints";
+    adminScope.textContent = isOverallAdmin
+      ? "Overall Admin · All departments"
+      : "Department: " + adminDepartment;
 
     var tbody = table.querySelector("tbody");
     var filters = document.querySelector(".filters");
@@ -738,10 +895,11 @@
     var department = document.getElementById("f-department");
     var sort = document.getElementById("f-sort");
     var resultCount = document.querySelector(".result-count");
-    var alertBox = document.getElementById("dashboard-alert");
     var categoryStats = document.getElementById("category-stats");
     var complaints = [];
     var requestNumber = 0;
+    var statsRequestNumber = 0;
+    department.closest(".field").hidden = !isOverallAdmin;
 
     function getSearchFromUrl() {
       return new URLSearchParams(window.location.search).get("search") || "";
@@ -810,6 +968,7 @@
     }
 
     function loadStats() {
+      var currentRequest = ++statsRequestNumber;
       apiFetch(API_BASE + "/admin/stats", { headers: authHeaders(token) })
         .then(function (response) {
           return response.json().then(function (data) {
@@ -817,6 +976,7 @@
           });
         })
         .then(function (result) {
+          if (currentRequest !== statsRequestNumber) return;
           if (handleUnauthorized(result.status)) return;
           if (result.status !== 200) {
             showAlert(
@@ -829,7 +989,49 @@
           updateStats(result.data);
         })
         .catch(function () {
+          if (currentRequest !== statsRequestNumber) return;
           showAlert(alertBox, "error", "Could not connect to the server.");
+        });
+    }
+
+    function saveComplaintUpdate(row, update, control, loadingText, successMessage) {
+      var complaintId = row.getAttribute("data-complaint-id");
+      var isButton = control.tagName === "BUTTON";
+      var originalText = isButton ? control.textContent : "";
+      control.disabled = true;
+      if (isButton) control.textContent = loadingText;
+
+      apiFetch(API_BASE + "/complaints/" + complaintId, {
+        method: "PATCH",
+        headers: authHeaders(token),
+        body: JSON.stringify(update),
+      })
+        .then(function (response) {
+          control.disabled = false;
+          if (isButton) control.textContent = originalText;
+          if (handleUnauthorized(response.status)) return;
+          if (response.status === 200) {
+            showAlert(alertBox, "success", successMessage);
+            loadComplaints(true);
+            loadStats();
+            return;
+          }
+          showAlert(
+            alertBox,
+            "error",
+            response.data.detail || "Could not update complaint.",
+          );
+          if (Object.prototype.hasOwnProperty.call(update, "department")) {
+            loadComplaints(true);
+          }
+        })
+        .catch(function () {
+          control.disabled = false;
+          if (isButton) control.textContent = originalText;
+          showAlert(alertBox, "error", "Could not connect to the server.");
+          if (Object.prototype.hasOwnProperty.call(update, "department")) {
+            loadComplaints(true);
+          }
         });
     }
 
@@ -876,6 +1078,48 @@
               statusIndex < 0
                 ? [complaint.status]
                 : STATUSES.slice(statusIndex);
+            var suggestedDepartment =
+              APP_META.category_department_mapping[complaint.category] || "";
+            var suggestionTitle =
+              !complaint.department && suggestedDepartment
+                ? ' title="' +
+                  escapeHtml(
+                    "Suggested department: " +
+                      suggestedDepartment +
+                      ". Select it to assign the complaint.",
+                  ) +
+                  '"'
+                : "";
+            var departmentMarkup;
+            if (isOverallAdmin) {
+              departmentMarkup =
+                '<select class="status-select department-select" aria-label="Department for complaint ' +
+                escapeHtml(complaint.id) +
+                '"' +
+                suggestionTitle +
+                (complaint.status === "Resolved" ? " disabled" : "") +
+                ">" +
+                '<option value=""' +
+                (!complaint.department ? " selected" : "") +
+                ">Unassigned</option>" +
+                APP_META.departments.map(function (value) {
+                  return (
+                    '<option value="' +
+                    escapeHtml(value) +
+                    '"' +
+                    (value === complaint.department ? " selected" : "") +
+                    ">" +
+                    escapeHtml(value) +
+                    "</option>"
+                  );
+                }).join("") +
+                "</select>";
+            } else {
+              departmentMarkup =
+                '<span class="muted">' +
+                escapeHtml(complaint.department || adminDepartment) +
+                "</span>";
+            }
             return (
               '<tr data-complaint-id="' +
               complaint.id +
@@ -895,27 +1139,9 @@
               '<td data-label="Date">' +
               escapeHtml(formatDate(complaint.created_at)) +
               "</td>" +
-              '<td data-label="Department"><div class="cell-actions">' +
-              '<select class="status-select department-select"' +
-              (complaint.status === "Resolved" ? " disabled" : "") +
-              ' aria-label="Department for complaint ' +
-              complaint.id +
-              '">' +
-              '<option value="" disabled' +
-              (!complaint.department ? " selected" : "") +
-              ">Unassigned</option>" +
-              DEPARTMENTS.map(function (value) {
-                return (
-                  '<option value="' +
-                  escapeHtml(value) +
-                  '"' +
-                  (value === complaint.department ? " selected" : "") +
-                  ">" +
-                  escapeHtml(value) +
-                  "</option>"
-                );
-              }).join("") +
-              "</select></div></td>" +
+              '<td data-label="Department">' +
+              departmentMarkup +
+              "</td>" +
               '<td data-label="Status"><div class="cell-actions">' +
               '<select class="status-select ' +
               (statusClass || "") +
@@ -940,7 +1166,7 @@
               "</select>" +
               (complaint.status === "Resolved"
                 ? ""
-                : '<button class="btn btn-secondary btn-sm" type="button" aria-label="Save changes for complaint ' +
+                : '<button class="btn btn-secondary btn-sm save-status-btn" type="button" aria-label="Save status for complaint ' +
                   complaint.id +
                   '">Save</button>') +
               "</div></td></tr>"
@@ -959,76 +1185,54 @@
       }
 
       tbody.querySelectorAll("tr[data-complaint-id]").forEach(function (row) {
-        var button = row.querySelector("button");
-        if (!button) return;
-        button.addEventListener("click", function () {
-          var complaintId = row.getAttribute("data-complaint-id");
-          var newStatus = row.querySelector(
-            ".status-select:not(.department-select)",
-          ).value;
-          var newDepartment = row.querySelector(".department-select").value;
-          button.disabled = true;
-          button.textContent = "Saving";
+        var statusButton = row.querySelector(".save-status-btn");
+        var statusSelect = row.querySelector(".status-select:not(.department-select)");
+        if (statusButton && statusSelect) {
+          statusButton.addEventListener("click", function () {
+            saveComplaintUpdate(
+              row,
+              { status: statusSelect.value },
+              statusButton,
+              "Saving",
+              "Complaint status updated successfully.",
+            );
+          });
+        }
 
-          var update = { status: newStatus };
-          if (newDepartment) update.department = newDepartment;
-
-          apiFetch(API_BASE + "/admin/complaints/" + complaintId, {
-            method: "PATCH",
-            headers: authHeaders(token),
-            body: JSON.stringify(update),
-          })
-            .then(function (response) {
-              return response.json().then(function (data) {
-                return { status: response.status, data: data };
-              });
-            })
-            .then(function (result) {
-              button.disabled = false;
-              button.textContent = "Save";
-              if (handleUnauthorized(result.status)) return;
-              if (result.status === 200) {
-                var complaint = complaints.find(function (item) {
-                  return String(item.id) === complaintId;
-                });
-                if (complaint) {
-                  complaint.status = newStatus;
-                  if (newDepartment) complaint.department = newDepartment;
-                }
-                showAlert(alertBox, "success", "Complaint updated successfully.");
-                render();
-                loadStats();
-              } else {
-                showAlert(
-                  alertBox,
-                  "error",
-                  result.data.detail || "Could not update complaint.",
-                );
-              }
-            })
-            .catch(function () {
-              button.disabled = false;
-              button.textContent = "Save";
-              showAlert(alertBox, "error", "Could not connect to the server.");
-            });
-        });
+        var departmentSelect = row.querySelector(".department-select");
+        if (departmentSelect) {
+          departmentSelect.addEventListener("change", function () {
+            saveComplaintUpdate(
+              row,
+              { department: departmentSelect.value || null },
+              departmentSelect,
+              "",
+              "Complaint department updated successfully.",
+            );
+          });
+        }
       });
     }
 
-    function loadComplaints() {
+    function loadComplaints(silent) {
       var currentRequest = ++requestNumber;
       var params = new URLSearchParams();
       if (category && category.value) params.set("category", category.value);
       if (statusFilter && statusFilter.value)
         params.set("status", statusFilter.value);
-      if (department && department.value && department.value !== "Unassigned")
+      if (
+        isOverallAdmin &&
+        department &&
+        department.value &&
+        department.value !== "Unassigned"
+      )
         params.set("department", department.value);
       if (sort && sort.value) params.set("sort", sort.value);
 
-      showTableMessage("Loading complaints...");
-      hideAlert(alertBox);
+      if (!silent) showTableMessage("Loading complaints...");
       var queryString = params.toString();
-      if (resultCount) resultCount.textContent = "Loading complaints...";
+      if (!silent && resultCount)
+        resultCount.textContent = "Loading complaints...";
       apiFetch(
         API_BASE +
           "/admin/complaints" +
@@ -1036,9 +1240,7 @@
         { headers: authHeaders(token) },
       )
       .then(function (response) {
-        return response.json().then(function (data) {
-          return { status: response.status, data: data };
-        });
+        return { status: response.status, data: response.data };
       })
       .then(function (result) {
         if (currentRequest !== requestNumber) return;
@@ -1081,6 +1283,10 @@
     hideAlert(alertBox);
     loadComplaints();
     loadStats();
+    window.setInterval(function () {
+      loadComplaints(true);
+      loadStats();
+    }, 15000);
   }
 
   /* ---------- Per-page wiring ---------- */
@@ -1158,6 +1364,7 @@
               }
               setToken(result.data.access_token);
               setRole(actualRole);
+              setUserName(result.data.name);
 
               showAlert(
                 alertBox,
@@ -1312,6 +1519,17 @@
     }
 
     if (page === "admin-register") {
+      var adminDepartmentSelect = document.getElementById("department");
+      var departmentHint = document.getElementById("department-hint");
+      if (adminDepartmentSelect && departmentHint) {
+        adminDepartmentSelect.addEventListener("change", function () {
+          departmentHint.textContent =
+            adminDepartmentSelect.value === "All"
+              ? "This account will be the Overall Admin for all departments."
+              : "Select the campus department you manage.";
+        });
+      }
+
       var adminConfirmInput = document.getElementById("confirm-password");
       var adminPasswordInput = document.getElementById("password");
 
@@ -1541,9 +1759,38 @@
   }
 
   document.addEventListener("DOMContentLoaded", function () {
-    initSelects();
     initPasswordToggles();
     initCharCounters();
-    initPage();
+    var page = document.body.getAttribute("data-page");
+    if (page === "admin-dashboard" || page === "student-dashboard") {
+      initLogoutConfirmation(page);
+    }
+    if (!document.querySelector("select[data-options]")) {
+      initPage();
+      return;
+    }
+
+    apiFetch(API_BASE + "/meta")
+      .then(function (response) {
+        if (response.status !== 200 || !response.data) {
+          throw new Error(
+            (response.data && response.data.detail) ||
+              "Could not load CCIRS categories and departments.",
+          );
+        }
+        APP_META = response.data;
+        initSelects(APP_META);
+        initPage();
+      })
+      .catch(function () {
+        var alertBox =
+          document.getElementById("form-alert") ||
+          document.getElementById("dashboard-alert");
+        showAlert(
+          alertBox,
+          "error",
+          "Could not load CCIRS configuration. Please try again.",
+        );
+      });
   });
 })();

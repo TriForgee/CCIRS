@@ -26,7 +26,12 @@ from app.core.schemas import (
     UserLogin,
     AdminRegister,
     ComplaintUpdate,
-    ComplaintStatusUpdate,
+)
+from app.core.constants import (
+    CATEGORIES,
+    CATEGORY_DEPARTMENT_MAPPING,
+    DEPARTMENTS,
+    STUDENT_DEPARTMENTS,
 )
 from app.core.database import (
     create_tables,
@@ -41,6 +46,8 @@ from app.core.database import (
     delete_student_complaint,
     update_student_complaint,
     register_admin_with_organization_code,
+    overall_admin_exists,
+    deactivate_user,
 )
 from app.core.security import hash_password, verify_password
 from app.core.auth import create_access_token, decode_access_token
@@ -136,12 +143,27 @@ def get_current_user(
             raise ValueError("Invalid role in access token")
 
         db_user = get_user_by_id(user_id)
-        if db_user is None or db_user[5] != role:
+        if db_user is None or db_user[5] != role or not db_user[9]:
             raise ValueError("Token does not match an active user")
+
+        admin_type = db_user[8] if role == "admin" else None
+        department = db_user[6] if role == "admin" else None
+        if role == "admin" and (
+            (admin_type == "overall" and department is not None)
+            or (
+                admin_type == "department"
+                and department not in DEPARTMENTS
+            )
+            or admin_type not in ("overall", "department")
+        ):
+            raise ValueError("Administrator account is not configured correctly")
 
         return {
             "id": user_id,
-            "role": role
+            "role": role,
+            "name": db_user[1],
+            "admin_type": admin_type,
+            "department": department,
         }
 
     except (
@@ -161,6 +183,38 @@ def get_current_user(
 @app.get("/health")
 def health_check():
     return {"status": "healthy"}
+
+
+@app.get("/meta")
+def get_metadata():
+    return {
+        "categories": list(CATEGORIES),
+        "departments": list(DEPARTMENTS),
+        "student_departments": list(STUDENT_DEPARTMENTS),
+        "category_department_mapping": CATEGORY_DEPARTMENT_MAPPING,
+        "overall_admin_exists": overall_admin_exists(),
+    }
+
+
+@app.get("/auth/me")
+def get_current_user_profile(current_user: dict = Depends(get_current_user)):
+    return {
+        "id": current_user["id"],
+        "name": current_user["name"],
+        "role": current_user["role"],
+        "admin_type": current_user["admin_type"],
+        "department": current_user["department"],
+    }
+
+
+@app.post("/auth/signout")
+def sign_out_account(current_user: dict = Depends(get_current_user)):
+    if not deactivate_user(current_user["id"]):
+        raise HTTPException(
+            status_code=409,
+            detail="This account is already signed out",
+        )
+    return {"message": "Account signed out successfully"}
 
 
 @app.post("/complaints", status_code=status.HTTP_201_CREATED)
@@ -199,7 +253,19 @@ def get_complaints(
     sort: Literal["newest", "oldest"] = "newest",
     current_user: dict = Depends(get_current_user),
 ):
-    student_id = None if current_user["role"] == "admin" else current_user["id"]
+    student_id = None
+    if current_user["role"] == "student":
+        student_id = current_user["id"]
+    elif current_user["admin_type"] == "department":
+        if department is not None and department != current_user["department"]:
+            raise HTTPException(
+                status_code=403,
+                detail="Department administrators can only view their own department",
+            )
+        department = current_user["department"]
+    elif current_user["admin_type"] != "overall":
+        raise HTTPException(status_code=403, detail="Administrator access required")
+
     rows = list_complaints(
         student_id,
         category=category,
@@ -260,6 +326,15 @@ def admin_list_complaints(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only administrators can view all complaints",
         )
+    if current_user["admin_type"] == "department":
+        if department is not None and department != current_user["department"]:
+            raise HTTPException(
+                status_code=403,
+                detail="Department administrators can only view their own department",
+            )
+        department = current_user["department"]
+    elif current_user["admin_type"] != "overall":
+        raise HTTPException(status_code=403, detail="Administrator access required")
 
     rows = list_complaints(
         category=category,
@@ -291,7 +366,11 @@ def admin_complaint_stats(current_user: dict = Depends(get_current_user)):
             detail="Only administrators can view complaint statistics",
         )
 
-    return get_complaint_stats()
+    if current_user["admin_type"] == "overall":
+        return get_complaint_stats()
+    if current_user["admin_type"] == "department":
+        return get_complaint_stats(current_user["department"])
+    raise HTTPException(status_code=403, detail="Administrator access required")
 
 
 @app.put("/complaints/{complaint_id}")
@@ -349,6 +428,33 @@ def update_complaint_status(
     complaint = get_complaint_by_id(complaint_id)
     if complaint is None:
         raise HTTPException(status_code=404, detail="Complaint not found")
+    department_is_set = "department" in update.model_fields_set
+    if department_is_set and current_user["admin_type"] != "overall":
+        raise HTTPException(
+            status_code=403,
+            detail="Only the overall administrator can assign departments",
+        )
+    if (
+        current_user["admin_type"] == "department"
+        and complaint[4] != current_user["department"]
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Department administrators can only update their own complaints",
+        )
+    if current_user["admin_type"] not in ("overall", "department"):
+        raise HTTPException(status_code=403, detail="Administrator access required")
+
+    if (
+        department_is_set
+        and complaint[5] == "Resolved"
+        and update.department != complaint[4]
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="Resolved complaints cannot be reassigned",
+        )
+
     status_order = {"Pending": 0, "In Progress": 1, "Resolved": 2}
     if (
         update.status is not None
@@ -362,6 +468,7 @@ def update_complaint_status(
         complaint_id,
         status=update.status,
         department=update.department,
+        department_is_set=department_is_set,
     )
     if not updated:
         raise HTTPException(status_code=400, detail="Complaint could not be updated")
@@ -409,6 +516,8 @@ def register_user(user: UserRegister):
             status_code=409,
             detail="Email or student ID already exists"
         )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
 
     return {"message": "Student registered successfully"}
 
@@ -423,8 +532,28 @@ def register_admin(admin: AdminRegister):
             admin.organization_code,
             admin.department,
         )
-    except sqlite3.IntegrityError:
+    except sqlite3.IntegrityError as exc:
+        if "User.admin_type" in str(exc):
+            raise HTTPException(
+                status_code=409,
+                detail="An overall administrator already exists",
+            )
         raise HTTPException(status_code=409, detail="An account with this email already exists")
+    if registered == "overall_exists":
+        raise HTTPException(
+            status_code=409,
+            detail="An overall administrator already exists",
+        )
+    if registered == "account_conflict":
+        raise HTTPException(
+            status_code=409,
+            detail="Re-register with the same account type and department",
+        )
+    if registered == "account_exists":
+        raise HTTPException(
+            status_code=409,
+            detail="An account with this email already exists",
+        )
     if not registered:
         raise HTTPException(status_code=403, detail="Invalid or already-used organization code")
     return {"message": "Admin registered successfully"}
@@ -440,7 +569,7 @@ def login_user(user: UserLogin):
             detail="Invalid email or password"
         )
 
-    if not verify_password(user.password, db_user[4]):
+    if not db_user[9] or not verify_password(user.password, db_user[4]):
         raise HTTPException(
             status_code=401,
             detail="Invalid email or password"
@@ -454,6 +583,9 @@ def login_user(user: UserLogin):
     return {
         "access_token": access_token,
         "role": db_user[5],
+        "name": db_user[1],
+        "admin_type": db_user[8] if db_user[5] == "admin" else None,
+        "department": db_user[6] if db_user[5] == "admin" else None,
     }
 
 
@@ -470,9 +602,23 @@ def get_complaint(
             detail="Complaint not found"
         )
 
+    if current_user["role"] == "student" and complaint[1] != current_user["id"]:
+        raise HTTPException(
+            status_code=403,
+            detail="You are not allowed to access this complaint",
+        )
     if (
-        complaint[1] != current_user["id"]
-        and current_user["role"] != "admin"
+        current_user["role"] == "admin"
+        and current_user["admin_type"] == "department"
+        and complaint[4] != current_user["department"]
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Department administrators can only view their own complaints",
+        )
+    if current_user["role"] == "admin" and current_user["admin_type"] not in (
+        "overall",
+        "department",
     ):
         raise HTTPException(
             status_code=403,

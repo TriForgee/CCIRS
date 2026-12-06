@@ -399,9 +399,70 @@ svg {
   background-color: var(--color-primary-light);
 }
 
+.nav-links .nav-logout-button {
+  display: block;
+  padding: var(--spacing-small) 12px;
+  font: inherit;
+  font-weight: 500;
+  color: var(--color-primary);
+  background-color: var(--color-primary-light);
+  border: 0;
+  border-radius: var(--border-radius);
+  cursor: pointer;
+  transition:
+    color var(--transition),
+    background-color var(--transition);
+}
+
+.nav-links .nav-logout-button:hover {
+  color: var(--color-primary);
+  background-color: var(--color-primary-light);
+}
+
 .nav-actions {
   display: flex;
   gap: var(--spacing-small);
+}
+
+.logout-confirm-dialog {
+  width: min(420px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  padding: 0;
+  color: var(--color-text);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-lg);
+  box-shadow: var(--shadow-lg);
+}
+
+.logout-confirm-dialog::backdrop {
+  background-color: rgba(0, 0, 0, 0.62);
+}
+
+.logout-confirm-content {
+  padding: 24px;
+}
+
+.logout-confirm-content h2 {
+  margin: 0 0 var(--spacing-small);
+  color: var(--color-heading);
+}
+
+.logout-confirm-content p {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.logout-confirm-content .logout-confirm-error {
+  margin-top: var(--spacing-small);
+  color: var(--color-danger);
+}
+
+.logout-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--spacing-small);
+  margin-top: var(--spacing-medium);
 }
 
 /* Hamburger (mobile only) */
@@ -831,7 +892,8 @@ svg {
     flex-direction: column;
   }
 
-  .nav-links a {
+  .nav-links a,
+  .nav-links .nav-logout-button {
     padding: 12px;
   }
 
@@ -1158,6 +1220,12 @@ svg {
   margin: 0;
   font-size: var(--font-size-2xl);
 }
+.dashboard-greeting {
+  margin: 0 0 var(--spacing-small);
+  color: var(--color-primary);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
 
 /* Summary stat cards */
 .stat-grid {
@@ -1218,6 +1286,9 @@ svg {
 .filters .field {
   margin-bottom: var(--spacing-medium);
 }
+.filters .field[hidden] {
+  display: none;
+}
 .filters .field:last-child {
   margin-bottom: 0;
 }
@@ -1271,6 +1342,14 @@ svg {
   background-color: var(--color-surface);
   border: 2px solid var(--color-border);
   border-radius: var(--border-radius);
+}
+.data-table .department-select {
+  width: 168px;
+  max-width: 100%;
+}
+.data-table .status-select:not(.department-select) {
+  width: 138px;
+  max-width: 100%;
 }
 .data-table .status-select.status-resolved {
   color: var(--color-success);

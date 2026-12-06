@@ -1,38 +1,22 @@
 from typing import Literal
 from pydantic import AliasChoices, BaseModel, Field, EmailStr, field_validator, model_validator
 
-Category = Literal[
-    "IT_Network",
-    "Electrical",
-    "Plumbing_Water",
-    "Classroom_Equipment",
-    "Facilities_Infrastructure",
-    "Cleanliness_Sanitation",
-    "Safety_Security",
-    "Transport",
-]
+from app.core.constants import CATEGORIES, DEPARTMENTS, STUDENT_DEPARTMENTS
+
+Category = str
 
 ComplaintStatus = Literal["Pending", "In Progress", "Resolved"]
-DepartmentName = Literal[
-    "Maintenance",
-    "Administration",
-    "Transport",
-    "IT Services",
-    "Student Affairs",
-]
-StudentDepartmentName = Literal[
-    "Computer Software Engineering",
-    "Computer Science",
-    "Telecommunication",
-    "Electric Engineering",
-    "Civic Engineering",
-    "NSH",
-    "Artifical Intelligent",
-]
-
+DepartmentName = str
 class ComplaintCreate(BaseModel):
     description: str = Field(min_length=10, max_length=500)
     category: Category
+
+    @field_validator("category")
+    @classmethod
+    def validate_category(cls, value: str) -> str:
+        if value not in CATEGORIES:
+            raise ValueError("Choose a valid complaint category")
+        return value
 
     @field_validator("description")
     @classmethod
@@ -45,7 +29,7 @@ class ComplaintCreate(BaseModel):
 class UserRegister(BaseModel):
     name: str = Field(min_length=2, max_length=100)
     student_id: str = Field(min_length=1, max_length=50)
-    department: StudentDepartmentName
+    department: str
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
 
@@ -55,6 +39,13 @@ class UserRegister(BaseModel):
         value = value.strip()
         if not value:
             raise ValueError("Value must not be blank")
+        return value
+
+    @field_validator("department")
+    @classmethod
+    def validate_student_department(cls, value: str) -> str:
+        if value not in STUDENT_DEPARTMENTS:
+            raise ValueError("Choose a valid student department")
         return value
 
     @field_validator("email", mode="before")
@@ -76,9 +67,21 @@ class ComplaintStatusUpdate(BaseModel):
     status: ComplaintStatus | None = None
     department: DepartmentName | None = None
 
+    @field_validator("department")
+    @classmethod
+    def validate_department(cls, value: str | None) -> str | None:
+        if value is not None and value not in DEPARTMENTS:
+            raise ValueError("Choose a valid department")
+        return value
+
     @model_validator(mode="after")
     def require_an_update(self):
-        if self.status is None and self.department is None:
+        fields_set = self.model_fields_set
+        if not fields_set or (
+            self.status is None
+            and self.department is None
+            and "department" not in fields_set
+        ):
             raise ValueError("Provide a status or department to update")
         return self
 
@@ -86,6 +89,13 @@ class ComplaintStatusUpdate(BaseModel):
 class StudentComplaintUpdate(BaseModel):
     category: Category | None = None
     description: str | None = Field(default=None, min_length=10, max_length=500)
+
+    @field_validator("category")
+    @classmethod
+    def validate_category(cls, value: str | None) -> str | None:
+        if value is not None and value not in CATEGORIES:
+            raise ValueError("Choose a valid complaint category")
+        return value
 
     @field_validator("description")
     @classmethod
@@ -108,7 +118,7 @@ class AdminRegister(BaseModel):
     name: str = Field(min_length=2, max_length=100)
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
-    department: DepartmentName
+    department: str
     organization_code: str = Field(
         min_length=1,
         max_length=128,
@@ -128,10 +138,24 @@ class AdminRegister(BaseModel):
     def normalize_email(cls, value):
         return value.strip().lower() if isinstance(value, str) else value
 
+    @field_validator("department")
+    @classmethod
+    def validate_department(cls, value: str) -> str:
+        if value != "All" and value not in DEPARTMENTS:
+            raise ValueError("Choose a valid department or All")
+        return value
+
 
 class ComplaintUpdate(BaseModel):
     category: Category
     description: str = Field(min_length=10, max_length=500)
+
+    @field_validator("category")
+    @classmethod
+    def validate_category(cls, value: str) -> str:
+        if value not in CATEGORIES:
+            raise ValueError("Choose a valid complaint category")
+        return value
 
     @field_validator("description")
     @classmethod

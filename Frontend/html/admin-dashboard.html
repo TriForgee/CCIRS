@@ -43,7 +43,24 @@
 
       <div class="nav-menu" id="nav-menu">
         <ul class="nav-links">
-          <li><a href="admin-dashboard.html" aria-current="page">All Complaints</a></li>
+          <li>
+            <button
+              class="nav-logout-button"
+              type="button"
+              data-session-action="logout"
+            >
+              Log out
+            </button>
+          </li>
+          <li>
+            <button
+              class="nav-logout-button"
+              type="button"
+              data-session-action="signout"
+            >
+              Sign out
+            </button>
+          </li>
         </ul>
         <div class="nav-actions">
         </div>
@@ -51,10 +68,37 @@
     </nav>
   </header>
 
+  <dialog
+    id="logout-confirm-dialog"
+    class="logout-confirm-dialog"
+    aria-labelledby="logout-confirm-title"
+    aria-describedby="logout-confirm-message"
+  >
+    <div class="logout-confirm-content">
+      <h2 id="logout-confirm-title">Log out?</h2>
+      <p id="logout-confirm-message">
+        Are you sure you want to log out? Your complaints will remain saved.
+      </p>
+      <p class="logout-confirm-error" data-logout-error role="alert" hidden></p>
+      <div class="logout-confirm-actions">
+        <button class="btn btn-secondary" type="button" data-logout-cancel>
+          Cancel
+        </button>
+        <button class="btn btn-danger" type="button" data-session-confirm>
+          Log out
+        </button>
+      </div>
+    </div>
+  </dialog>
+
   <main id="main" class="dash-main">
     <div class="container">
       <div class="page-header">
-        <h1>All Complaints</h1>
+        <div>
+          <p id="dashboard-user-name" class="dashboard-greeting" aria-live="polite"></p>
+          <p id="admin-scope-label" class="muted"></p>
+          <h1 id="admin-dashboard-title">All Complaints</h1>
+        </div>
       </div>
 
       <p id="dashboard-alert" class="alert" role="alert" hidden></p>

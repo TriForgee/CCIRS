@@ -59,7 +59,7 @@ Example `complaint.json`:
 
 ```json
 {
-  "category": "IT_Network",
+  "category": "Internet & Wi-Fi",
   "description": "Campus Wi-Fi is not working in the library."
 }
 ```
@@ -85,7 +85,11 @@ Open `notebooks/03_baseline_classifier.ipynb` in VS Code or Jupyter and run all 
 
 ## Database
 
-SQLite is stored at `Backend/ccirs.db`. Tables are created automatically at startup. Existing database data is preserved.
+SQLite is stored at `Backend/ccirs.db`. Tables are created automatically at startup. Existing
+complaints are preserved during the category and department migration; old category names are
+mapped to the new list, and the retired `Student Affairs` department maps to `Administration`.
+Legacy admins without a department are migrated as `Administration` Department Admins rather
+than receiving broader Overall Admin access.
 
 ## Admin registration codes
 
@@ -98,6 +102,27 @@ uv run python create_organization_code.py
 ```
 
 The command prints a randomly generated code once. Share it with the intended tester through a private channel; do not commit it. The database stores only its hash, and each code is consumed atomically after one successful admin registration. A failed registration does not consume the code. Run the command against the same backend database the frontend is using.
+
+## Logout and account sign out
+
+Logging out only clears the browser session. `POST /auth/signout` deactivates the authenticated account without deleting its user record or complaints; inactive accounts cannot log in or use authenticated endpoints. Students can re-register with the same email and profile details to restore their account and complaint history. Admins must re-register with the same email, admin type, and department, using a fresh organization code, to restore their previous role and scope.
+
+## Admin roles and complaint routing
+
+The admin registration department list includes `All departments (Overall Admin)` only while
+there is no Overall Admin. The first successful registration with department value `All` creates
+the single Overall Admin; all other admins are assigned to one department. SQLite enforces the
+single Overall Admin constraint with a unique partial index, in addition to the API check.
+
+`GET /meta` provides the shared category and department lists, category-to-department suggestions,
+and the `overall_admin_exists` flag used by the registration form. Newly submitted complaints
+remain unassigned until the Overall Admin assigns one.
+
+`GET /complaints` and `GET /admin/complaints` return all complaints to the Overall Admin and only
+assigned complaints from the admin's own department to a Department Admin. `GET /admin/stats`
+uses the same scope. On `PATCH /complaints/{id}`, only the Overall Admin may set or clear
+`department`; either the Overall Admin or the owning Department Admin may update status.
+Department dashboards refresh their complaint list and totals every 15 seconds.
 
 ## Project Description
 

@@ -5,6 +5,12 @@ import os
 from pathlib import Path
 from datetime import datetime, timezone
 from dotenv import load_dotenv
+from app.core.constants import (
+    CATEGORIES,
+    DEPARTMENTS,
+    LEGACY_CATEGORY_MAPPING,
+    LEGACY_DEPARTMENT_MAPPING,
+)
 
 load_dotenv()
 
@@ -24,91 +30,148 @@ def get_connection():
 
 def create_tables():
     connection = get_connection()
-    cursor = connection.cursor()
+    try:
+        cursor = connection.cursor()
 
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS User (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT NOT NULL,
-            student_id TEXT UNIQUE,
-            email TEXT UNIQUE NOT NULL,
-            hashed_password TEXT NOT NULL,
-            role TEXT NOT NULL,
-            department TEXT,
-            created_at TEXT
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS User (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                student_id TEXT UNIQUE,
+                email TEXT UNIQUE NOT NULL,
+                hashed_password TEXT NOT NULL,
+                role TEXT NOT NULL,
+                department TEXT,
+                created_at TEXT,
+                admin_type TEXT,
+                is_active INTEGER NOT NULL DEFAULT 1
+            )
+        """)
+        user_columns = {
+            row[1] for row in cursor.execute("PRAGMA table_info(User)").fetchall()
+        }
+        if "department" not in user_columns:
+            cursor.execute("ALTER TABLE User ADD COLUMN department TEXT")
+        if "created_at" not in user_columns:
+            cursor.execute("ALTER TABLE User ADD COLUMN created_at TEXT")
+        if "admin_type" not in user_columns:
+            cursor.execute("ALTER TABLE User ADD COLUMN admin_type TEXT")
+        if "is_active" not in user_columns:
+            cursor.execute(
+                "ALTER TABLE User ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1"
+            )
+
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS OrganizationCode (
+                code_hash TEXT PRIMARY KEY,
+                created_at TEXT NOT NULL,
+                used_at TEXT,
+                used_by INTEGER,
+                FOREIGN KEY (used_by) REFERENCES User(id)
+            )
+        """)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS Department (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT UNIQUE NOT NULL
+            )
+        """)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS Category (
+                name TEXT PRIMARY KEY
+            )
+        """)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS Complaint (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                student_id INTEGER NOT NULL,
+                category TEXT NOT NULL,
+                description TEXT NOT NULL,
+                department INTEGER,
+                status TEXT NOT NULL DEFAULT 'Pending',
+                created_at TEXT,
+                updated_at TEXT,
+                FOREIGN KEY (student_id) REFERENCES User(id),
+                FOREIGN KEY (category) REFERENCES Category(name),
+                FOREIGN KEY (department) REFERENCES Department(id)
+            )
+        """)
+
+        cursor.executemany(
+            "INSERT OR IGNORE INTO Department (name) VALUES (?)",
+            [(name,) for name in DEPARTMENTS],
         )
-    """)
-    user_columns = {row[1] for row in cursor.execute("PRAGMA table_info(User)").fetchall()}
-    if "department" not in user_columns:
-        cursor.execute("ALTER TABLE User ADD COLUMN department TEXT")
-
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS OrganizationCode (
-            code_hash TEXT PRIMARY KEY,
-            created_at TEXT NOT NULL,
-            used_at TEXT,
-            used_by INTEGER,
-            FOREIGN KEY (used_by) REFERENCES User(id)
+        cursor.executemany(
+            "INSERT OR IGNORE INTO Category (name) VALUES (?)",
+            [(name,) for name in CATEGORIES],
         )
-    """)
 
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS Department (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT UNIQUE NOT NULL
+        department_ids = dict(
+            cursor.execute("SELECT name, id FROM Department").fetchall()
         )
-    """)
+        for old_name, old_id in cursor.execute(
+            "SELECT name, id FROM Department"
+        ).fetchall():
+            if old_name in DEPARTMENTS:
+                continue
+            new_name = LEGACY_DEPARTMENT_MAPPING.get(old_name, "Administration")
+            cursor.execute(
+                "UPDATE Complaint SET department = ? WHERE department = ?",
+                (department_ids[new_name], old_id),
+            )
+            cursor.execute("DELETE FROM Department WHERE id = ?", (old_id,))
 
-    cursor.executemany(
-        "INSERT OR IGNORE INTO Department (name) VALUES (?)",
-        [
-            ("Maintenance",),
-            ("Administration",),
-            ("Transport",),
-            ("IT Services",),
-            ("Student Affairs",),
-        ],
-    )
-
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS Category (
-            name TEXT PRIMARY KEY
-        )
-    """)
-
-    # Initialize the allowed complaint categories
-    cursor.executemany(
-        "INSERT OR IGNORE INTO Category (name) VALUES (?)",
-        [
-            ("IT_Network",),
-            ("Electrical",),
-            ("Plumbing_Water",),
-            ("Classroom_Equipment",),
-            ("Facilities_Infrastructure",),
-            ("Cleanliness_Sanitation",),
-            ("Safety_Security",),
-            ("Transport",)
+        category_names = [
+            row[0] for row in cursor.execute("SELECT name FROM Category").fetchall()
         ]
-    )
+        for old_name in category_names:
+            if old_name in CATEGORIES:
+                continue
+            new_name = LEGACY_CATEGORY_MAPPING.get(old_name, "Other")
+            cursor.execute(
+                "UPDATE Complaint SET category = ? WHERE category = ?",
+                (new_name, old_name),
+            )
+            cursor.execute("DELETE FROM Category WHERE name = ?", (old_name,))
 
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS Complaint (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            student_id INTEGER NOT NULL,
-            category TEXT NOT NULL,
-            description TEXT NOT NULL,
-            department INTEGER,
-            status TEXT NOT NULL DEFAULT 'Pending',
-            created_at TEXT,
-            updated_at TEXT,
-            FOREIGN KEY (student_id) REFERENCES User(id),
-            FOREIGN KEY (category) REFERENCES Category(name),
-            FOREIGN KEY (department) REFERENCES Department(id)
+        for old_name, new_name in LEGACY_DEPARTMENT_MAPPING.items():
+            cursor.execute(
+                "UPDATE User SET department = ? WHERE role = 'admin' AND department = ?",
+                (new_name, old_name),
+            )
+        valid_departments = ", ".join("?" for _ in DEPARTMENTS)
+        cursor.execute(
+            "UPDATE User SET department = 'Administration' "
+            "WHERE role = 'admin' AND admin_type IS NULL "
+            "AND (department IS NULL OR department NOT IN (" + valid_departments + "))",
+            DEPARTMENTS,
         )
-    """)
+        cursor.execute(
+            "UPDATE User SET department = 'Administration' "
+            "WHERE role = 'admin' AND admin_type = 'department' "
+            "AND (department IS NULL OR department NOT IN (" + valid_departments + "))",
+            DEPARTMENTS,
+        )
+        cursor.execute(
+            "UPDATE User SET admin_type = 'department' "
+            "WHERE role = 'admin' AND admin_type IS NULL"
+        )
+        cursor.execute(
+            "UPDATE User SET department = NULL WHERE role = 'admin' AND admin_type = 'overall'"
+        )
+        cursor.execute("UPDATE User SET admin_type = NULL WHERE role != 'admin'")
 
-    connection.commit()
-    connection.close()
+        cursor.execute("""
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_one_overall_admin
+            ON User (admin_type)
+            WHERE role = 'admin' AND admin_type = 'overall'
+        """)
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
 
 
 def add_complaint(student_id, category, description):
@@ -149,15 +212,45 @@ def create_user(name, student_id, email, hashed_password, department=None):
     connection = get_connection()
 
     try:
+        connection.execute("BEGIN IMMEDIATE")
         cursor = connection.cursor()
-
         cursor.execute(
             """
-            INSERT INTO User (name, student_id, email, hashed_password, role, department)
-            VALUES (?, ?, ?, ?, ?, ?)
+            SELECT id, role, is_active, name, student_id, department
+            FROM User
+            WHERE LOWER(email) = ?
             """,
-            (name, student_id, email, hashed_password, "student", department)
+            (email,),
         )
+        existing_user = cursor.fetchone()
+        if existing_user is not None:
+            if existing_user[1] != "student" or existing_user[2]:
+                raise sqlite3.IntegrityError("An account with this email already exists")
+            if (
+                existing_user[3] != name
+                or existing_user[4] != student_id
+                or existing_user[5] != department
+            ):
+                raise ValueError(
+                    "Use the same name, student ID, and department to restore this account"
+                )
+            cursor.execute(
+                """
+                UPDATE User
+                SET hashed_password = ?, is_active = 1
+                WHERE id = ?
+                """,
+                (hashed_password, existing_user[0]),
+            )
+        else:
+            cursor.execute(
+                """
+                INSERT INTO User
+                    (name, student_id, email, hashed_password, role, department)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (name, student_id, email, hashed_password, "student", department)
+            )
 
         connection.commit()
 
@@ -169,9 +262,17 @@ def create_user(name, student_id, email, hashed_password, department=None):
         connection.close()
 
 
-def create_admin(name, email, hashed_password, department=None):
+def create_admin(
+    name,
+    email,
+    hashed_password,
+    department="Administration",
+    admin_type="department",
+):
     name = name.strip()
     email = email.strip().lower()
+    if admin_type == "overall":
+        department = None
     connection = get_connection()
 
     try:
@@ -179,10 +280,10 @@ def create_admin(name, email, hashed_password, department=None):
 
         cursor.execute(
             """
-            INSERT INTO User (name, email, hashed_password, role, department)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO User (name, email, hashed_password, role, department, admin_type)
+            VALUES (?, ?, ?, ?, ?, ?)
             """,
-            (name, email, hashed_password, "admin", department)
+            (name, email, hashed_password, "admin", department, admin_type)
         )
 
         connection.commit()
@@ -216,11 +317,52 @@ def register_admin_with_organization_code(name, email, hashed_password, code, de
     name = name.strip()
     email = email.strip().lower()
     code_hash = hashlib.sha256(code.encode("utf-8")).hexdigest()
+    admin_type = "overall" if department == "All" else "department"
+    if admin_type == "overall":
+        department = None
     connection = get_connection()
 
     try:
         connection.execute("BEGIN IMMEDIATE")
         cursor = connection.cursor()
+        cursor.execute(
+            """
+            SELECT id, role, department, admin_type, is_active
+            FROM User
+            WHERE LOWER(email) = ?
+            """,
+            (email,),
+        )
+        existing_user = cursor.fetchone()
+        admin_id = None
+        if existing_user is not None:
+            if existing_user[4]:
+                connection.rollback()
+                return "account_exists"
+            if (
+                existing_user[1] != "admin"
+                or existing_user[3] != admin_type
+                or existing_user[2] != department
+            ):
+                connection.rollback()
+                return "account_conflict"
+            admin_id = existing_user[0]
+
+        if admin_type == "overall":
+            cursor.execute(
+                """
+                SELECT 1
+                FROM User
+                WHERE role = 'admin' AND admin_type = 'overall'
+                    AND id != COALESCE(?, -1)
+                LIMIT 1
+                """,
+                (admin_id,),
+            )
+            if cursor.fetchone() is not None:
+                connection.rollback()
+                return "overall_exists"
+
         cursor.execute(
             "SELECT used_at FROM OrganizationCode WHERE code_hash = ?",
             (code_hash,),
@@ -230,14 +372,25 @@ def register_admin_with_organization_code(name, email, hashed_password, code, de
             connection.rollback()
             return False
 
-        cursor.execute(
-            """
-            INSERT INTO User (name, email, hashed_password, role, department)
-            VALUES (?, ?, ?, ?, ?)
-            """,
-            (name, email, hashed_password, "admin", department),
-        )
-        admin_id = cursor.lastrowid
+        if existing_user is not None:
+            cursor.execute(
+                """
+                UPDATE User
+                SET name = ?, hashed_password = ?, is_active = 1
+                WHERE id = ?
+                """,
+                (name, hashed_password, admin_id),
+            )
+        else:
+            cursor.execute(
+                """
+                INSERT INTO User (name, email, hashed_password, role, department, admin_type)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (name, email, hashed_password, "admin", department, admin_type),
+            )
+            admin_id = cursor.lastrowid
+
         cursor.execute(
             """
             UPDATE OrganizationCode
@@ -267,8 +420,13 @@ def get_user_by_email(email):
         cursor = connection.cursor()
 
         cursor.execute(
-            "SELECT * FROM User WHERE LOWER(email) = ?",
-            (email,)
+            """
+            SELECT id, name, student_id, email, hashed_password, role,
+                   department, created_at, admin_type, is_active
+            FROM User
+            WHERE LOWER(email) = ?
+            """,
+            (email,),
         )
 
         return cursor.fetchone()
@@ -282,8 +440,51 @@ def get_user_by_id(user_id):
 
     try:
         cursor = connection.cursor()
-        cursor.execute("SELECT * FROM User WHERE id = ?", (user_id,))
+        cursor.execute(
+            """
+            SELECT id, name, student_id, email, hashed_password, role,
+                   department, created_at, admin_type, is_active
+            FROM User
+            WHERE id = ?
+            """,
+            (user_id,),
+        )
         return cursor.fetchone()
+    finally:
+        connection.close()
+
+
+def overall_admin_exists():
+    connection = get_connection()
+    try:
+        cursor = connection.cursor()
+        cursor.execute(
+            "SELECT 1 FROM User "
+            "WHERE role = 'admin' AND admin_type = 'overall' AND is_active = 1 "
+            "LIMIT 1"
+        )
+        return cursor.fetchone() is not None
+    finally:
+        connection.close()
+
+
+def deactivate_user(user_id):
+    connection = get_connection()
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+        cursor = connection.cursor()
+        cursor.execute(
+            "UPDATE User SET is_active = 0 WHERE id = ? AND is_active = 1",
+            (user_id,),
+        )
+        if cursor.rowcount != 1:
+            connection.rollback()
+            return False
+        connection.commit()
+        return True
+    except Exception:
+        connection.rollback()
+        raise
     finally:
         connection.close()
 
@@ -383,7 +584,12 @@ def list_complaints(
         connection.close()
 
 
-def update_complaint(complaint_id, status=None, department=None):
+def update_complaint(
+    complaint_id,
+    status=None,
+    department=None,
+    department_is_set=False,
+):
     connection = get_connection()
 
     try:
@@ -397,7 +603,9 @@ def update_complaint(complaint_id, status=None, department=None):
             updates.append("status = ?")
             params.append(status)
 
-        if department is not None:
+        if department_is_set and department is None:
+            updates.append("department = NULL")
+        elif department_is_set:
             cursor.execute("SELECT id FROM Department WHERE name = ?", (department,))
             department_row = cursor.fetchone()
             if department_row is None:
@@ -471,23 +679,41 @@ def delete_student_complaint(complaint_id, student_id):
         connection.close()
 
 
-def get_complaint_stats():
+def get_complaint_stats(department=None):
     connection = get_connection()
 
     try:
         cursor = connection.cursor()
 
+        where_clause = ""
+        params = ()
+        if department is not None:
+            where_clause = " WHERE Department.name = ?"
+            params = (department,)
+        from_clause = """
+            FROM Complaint
+            LEFT JOIN Department ON Department.id = Complaint.department
+        """
+
         cursor.execute(
-            "SELECT category, COUNT(*) FROM Complaint GROUP BY category ORDER BY category"
+            "SELECT Complaint.category, COUNT(*) "
+            + from_clause
+            + where_clause
+            + " GROUP BY Complaint.category ORDER BY Complaint.category",
+            params,
         )
         category_counts = cursor.fetchall()
 
         cursor.execute(
-            "SELECT status, COUNT(*) FROM Complaint GROUP BY status ORDER BY status"
+            "SELECT Complaint.status, COUNT(*) "
+            + from_clause
+            + where_clause
+            + " GROUP BY Complaint.status ORDER BY Complaint.status",
+            params,
         )
         status_counts = cursor.fetchall()
 
-        cursor.execute("SELECT COUNT(*) FROM Complaint")
+        cursor.execute("SELECT COUNT(*) " + from_clause + where_clause, params)
         total = cursor.fetchone()[0]
 
         return {
