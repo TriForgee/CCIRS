@@ -2,7 +2,7 @@
 
 import os
 
-from app.core.auth import SECRET_KEY
+from core.config import CORS_ORIGINS, SECRET_KEY
 
 
 DEVELOPMENT_SECRET = "development-only-secret-key-change-before-production-ccirs-2026"

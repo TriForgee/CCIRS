@@ -1,5 +1,5 @@
 from app.core.rate_limit import SlidingWindowRateLimiter
-from app.core.security import hash_password, verify_password
+from core.security import hash_password, verify_password
 
 
 def test_password_hash_verifies_without_exposing_plaintext():

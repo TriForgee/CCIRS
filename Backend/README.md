@@ -30,7 +30,9 @@ uv sync
 Copy-Item .env.example .env
 ```
 
-Edit `.env` and set a secret `CCIRS_SECRET_KEY`. The `.env` file is ignored by Git and must not be committed or shared publicly.
+Edit `.env` and replace the `CCIRS_SECRET_KEY` placeholder with a long, unique
+secret. The centralized security configuration fails fast if the key is missing.
+The `.env` file is ignored by Git and must not be committed or shared publicly.
 
 ## Run
 

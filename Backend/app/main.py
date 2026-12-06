@@ -1,4 +1,3 @@
-import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
@@ -49,8 +48,6 @@ from app.core.database import (
     get_overall_admin_exists,
     deactivate_user,
 )
-from app.core.security import hash_password, verify_password
-from app.core.auth import create_access_token, decode_access_token
 from app.core.config import validate_runtime_configuration
 from app.core.predictor import load_classifier, predict_category as run_category_prediction
 from app.core.rate_limit import require_auth_rate_limit
@@ -60,6 +57,9 @@ from app.core.chatbot import (
     ChatbotUpstreamError,
     generate_chat_reply,
 )
+from core.auth import create_access_token, decode_access_token
+from core.config import CORS_ORIGINS
+from core.security import hash_password, verify_password
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
@@ -81,15 +81,6 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-cors_origins = [
-    origin.strip()
-    for origin in os.getenv(
-        "CCIRS_CORS_ORIGINS",
-        "http://localhost:8000,http://127.0.0.1:8000",
-    ).split(",")
-    if origin.strip()
-]
-
 @app.middleware("http")
 async def add_security_headers(request: Request, call_next):
     response = await call_next(request)
@@ -101,7 +92,8 @@ async def add_security_headers(request: Request, call_next):
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=cors_origins,
+    allow_origins=CORS_ORIGINS,
+    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

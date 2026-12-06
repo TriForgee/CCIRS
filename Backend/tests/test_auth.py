@@ -3,8 +3,8 @@ from datetime import datetime, timedelta, timezone
 import jwt
 import pytest
 
-from app.core import auth
-from app.core.auth import create_access_token, decode_access_token
+from core import auth
+from core.auth import create_access_token, decode_access_token
 
 
 def test_access_token_round_trip_preserves_identity_and_role():

@@ -10,8 +10,8 @@ from app.core import chatbot
 from app.core.rate_limit import auth_rate_limiter
 from app import main as main_module
 from app.main import app, health_check
-from app.core.security import hash_password
-from app.core.auth import create_access_token
+from core.security import hash_password
+from core.auth import create_access_token
 
 
 def test_health_check():

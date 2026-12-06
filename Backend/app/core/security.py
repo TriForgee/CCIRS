@@ -1,14 +1,3 @@
-from pwdlib import PasswordHash
+from core.security import hash_password, verify_password
 
-password_hash = PasswordHash.recommended()
-
-
-def hash_password(password: str) -> str:
-    return password_hash.hash(password)
-
-
-def verify_password(plain_password: str, hashed_password: str) -> bool:
-    try:
-        return password_hash.verify(plain_password, hashed_password)
-    except (TypeError, ValueError):
-        return False
+__all__ = ["hash_password", "verify_password"]
