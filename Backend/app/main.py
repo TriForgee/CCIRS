@@ -43,6 +43,7 @@ from app.core.security import hash_password, verify_password
 from app.core.auth import create_access_token, decode_access_token
 from app.core.config import validate_runtime_configuration
 from app.core.predictor import load_classifier, predict_category as run_category_prediction
+from app.core.rate_limit import require_auth_rate_limit
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
@@ -72,6 +73,15 @@ cors_origins = [
     ).split(",")
     if origin.strip()
 ]
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    return response
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -357,7 +367,10 @@ def delete_complaint(
 
 
 @app.post("/auth/register")
-def register_user(user: UserRegister):
+def register_user(
+    user: UserRegister,
+    _rate_limit: None = Depends(require_auth_rate_limit("register")),
+):
     hashed_password = hash_password(user.password)
 
     try:
@@ -379,7 +392,10 @@ def register_user(user: UserRegister):
 
 
 @app.post("/auth/admin/register")
-def register_admin(admin: AdminRegister):
+def register_admin(
+    admin: AdminRegister,
+    _rate_limit: None = Depends(require_auth_rate_limit("admin_register")),
+):
     try:
         registered = register_admin_with_organization_code(
             admin.name,
@@ -396,7 +412,10 @@ def register_admin(admin: AdminRegister):
 
 
 @app.post("/auth/login")
-def login_user(user: UserLogin):
+def login_user(
+    user: UserLogin,
+    _rate_limit: None = Depends(require_auth_rate_limit("login")),
+):
     db_user = get_user_by_email(user.email)
 
     if db_user is None:

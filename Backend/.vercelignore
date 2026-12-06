@@ -1,0 +1,14 @@
+.vscode/
+.vercel/
+.env*
+.venv/
+.pytest_cache/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+ccirs.db
+ccirs-before-migration.db
+*.dump
+data/
+notebooks/
+tests/

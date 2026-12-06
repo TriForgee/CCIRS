@@ -2,6 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app.core.database as database
+from app.core.rate_limit import auth_rate_limiter
 from app import main as main_module
 from app.main import app, health_check
 from app.core.security import hash_password
@@ -62,7 +63,10 @@ def test_category_prediction_rejects_invalid_description(isolated_database):
 @pytest.fixture
 def isolated_database(tmp_path, monkeypatch):
     database_path = tmp_path / "test.db"
+    monkeypatch.setenv("DATABASE_URL", "")
+    monkeypatch.setenv("CCIRS_ENV", "test")
     monkeypatch.setattr(database, "DATABASE_PATH", database_path)
+    auth_rate_limiter.reset()
     database.create_tables()
     return database_path
 
@@ -443,3 +447,29 @@ def test_student_cannot_use_admin_endpoints_or_change_admin_fields(isolated_data
             "status": "Resolved",
         })
         assert forbidden_update.status_code == 403
+
+
+def test_login_rate_limiting_and_security_headers(isolated_database, monkeypatch):
+    monkeypatch.setenv("CCIRS_AUTH_RATE_LIMIT_MAX", "2")
+    monkeypatch.setenv("CCIRS_AUTH_RATE_LIMIT_WINDOW_SECONDS", "60")
+
+    with TestClient(app) as client:
+        health = client.get("/health")
+        assert health.status_code == 200
+        assert health.headers["x-content-type-options"] == "nosniff"
+        assert health.headers["x-frame-options"] == "DENY"
+        assert health.headers["referrer-policy"] == "strict-origin-when-cross-origin"
+
+        for _ in range(2):
+            attempt = client.post(
+                "/auth/login",
+                json={"email": "missing@example.com", "password": "WrongPassword123"},
+            )
+            assert attempt.status_code == 401
+
+        blocked = client.post(
+            "/auth/login",
+            json={"email": "missing@example.com", "password": "WrongPassword123"},
+        )
+        assert blocked.status_code == 429
+        assert int(blocked.headers["retry-after"]) >= 1

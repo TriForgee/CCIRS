@@ -136,7 +136,29 @@ Create a PostgreSQL database through a Vercel Marketplace provider such as Neon,
 
 If existing SQLite users or complaints should be retained, back up and migrate `ccirs.db` to the empty PostgreSQL database before relying on the deployment; use the migration steps above. If no existing records need to be retained, the API creates empty tables on startup. After deployment, check `https://<deployment-domain>/health`, `/docs`, and the authenticated `/predict-category` endpoint, then run the smoke and load checks above.
 
-Vercel Hobby is free for personal, non-commercial projects. Its Git integration does not support private repositories owned by a GitHub organization; for this repository, deploy from the local `Backend` directory with the Vercel CLI, or use an account/plan that can connect the organization repository. The CLI still requires an authorized Vercel account login. See Vercel's [Git deployment limits](https://vercel.com/docs/git) and [CLI deployment guide](https://vercel.com/docs/projects/deploy-from-cli).
+Vercel Hobby is free for personal, non-commercial projects. Its Git integration does not support private repositories owned by a GitHub organization; for this repository, deploy manually from each local project directory with the Vercel CLI, or use an account/plan that can connect the organization repository. **A Git push alone does not deploy changes under this manual CLI setup.** The CLI still requires an authorized Vercel account login. See Vercel's [Git deployment limits](https://vercel.com/docs/git) and [CLI deployment guide](https://vercel.com/docs/projects/deploy-from-cli).
+
+### Manual Vercel deployment (`Backend` and `Frontend`)
+
+1. Ensure `.vercelignore` files remain in place (`Backend/.vercelignore` and `Frontend/.vercelignore`) so `.env*`, `.vercel/`, and local dev files are excluded from uploads.
+2. Deploy the backend from `CCIRS/Backend`:
+   ```powershell
+   cd Backend
+   vercel --prod
+   ```
+3. Deploy the frontend from `CCIRS/Frontend`:
+   ```powershell
+   cd Frontend
+   vercel --prod
+   ```
+4. In the Vercel dashboard for `ccirs-frontend`, ensure **Deployment Protection / Vercel Authentication** is disabled for production so students and admins can open the site publicly without a Vercel login. Keep `ccirs-backend` JWT authentication enabled (removing Vercel protection does not bypass CCIRS login).
+5. **Production data decision:** The Neon PostgreSQL production database starts fresh with empty tables; local `ccirs.db` records are not automatically copied unless you explicitly run `scripts/migrate_sqlite_to_postgres.py`. Remember to provision admin registration codes against the **production** `DATABASE_URL` (not local SQLite) when registering production admins.
+
+### Authentication rate limiting and browser token notes
+
+- `/auth/login`, `/auth/register`, and `/auth/admin/register` enforce a per-IP sliding-window rate limit (`CCIRS_AUTH_RATE_LIMIT_MAX=10`, `CCIRS_AUTH_RATE_LIMIT_WINDOW_SECONDS=60` by default). On Vercel serverless functions, this in-memory limiter applies per warm function instance; for multi-instance enforcement at scale, add edge/Redis rate limiting.
+- Both `Backend` and `Frontend` (`Frontend/vercel.json`) set `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy: strict-origin-when-cross-origin`.
+- The frontend stores JWT bearer tokens in `localStorage`. All user-supplied values rendered into DOM tables are escaped via `escapeHtml` or `textContent`; migrating to `HttpOnly` cookies can further reduce token exposure if an XSS bug is ever introduced.
 
 ### Live smoke test and release checklist
 
