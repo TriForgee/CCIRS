@@ -172,6 +172,17 @@ def create_tables():
         )
     """)
 
+    if connection.is_postgres:
+        cursor.execute(
+            "ALTER TABLE User ADD COLUMN IF NOT EXISTS profile_department TEXT"
+        )
+    else:
+        user_columns = {
+            row[1] for row in cursor.execute("PRAGMA table_info(User)").fetchall()
+        }
+        if "profile_department" not in user_columns:
+            cursor.execute("ALTER TABLE User ADD COLUMN profile_department TEXT")
+
     cursor.execute(f"""
         CREATE TABLE IF NOT EXISTS OrganizationCode (
             code_hash TEXT PRIMARY KEY,
@@ -274,7 +285,7 @@ def add_complaint(student_id, category, description):
         connection.close()
 
 
-def create_user(name, student_id, email, hashed_password):
+def create_user(name, student_id, email, hashed_password, department=None):
     name = name.strip()
     student_id = student_id.strip()
     email = email.strip().lower()
@@ -285,10 +296,12 @@ def create_user(name, student_id, email, hashed_password):
 
         cursor.execute(
             """
-            INSERT INTO User (name, student_id, email, hashed_password, role)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO User (
+                name, student_id, email, hashed_password, role, profile_department
+            )
+            VALUES (?, ?, ?, ?, ?, ?)
             """,
-            (name, student_id, email, hashed_password, "student")
+            (name, student_id, email, hashed_password, "student", department)
         )
 
         connection.commit()
@@ -301,7 +314,7 @@ def create_user(name, student_id, email, hashed_password):
         connection.close()
 
 
-def create_admin(name, email, hashed_password):
+def create_admin(name, email, hashed_password, department=None):
     name = name.strip()
     email = email.strip().lower()
     connection = get_connection()
@@ -311,10 +324,10 @@ def create_admin(name, email, hashed_password):
 
         cursor.execute(
             """
-            INSERT INTO User (name, email, hashed_password, role)
-            VALUES (?, ?, ?, ?)
+            INSERT INTO User (name, email, hashed_password, role, profile_department)
+            VALUES (?, ?, ?, ?, ?)
             """,
-            (name, email, hashed_password, "admin")
+            (name, email, hashed_password, "admin", department)
         )
 
         connection.commit()
@@ -344,7 +357,9 @@ def create_organization_code(code):
         connection.close()
 
 
-def register_admin_with_organization_code(name, email, hashed_password, code):
+def register_admin_with_organization_code(
+    name, email, hashed_password, code, department=None
+):
     name = name.strip()
     email = email.strip().lower()
     code_hash = hashlib.sha256(code.encode("utf-8")).hexdigest()
@@ -365,11 +380,11 @@ def register_admin_with_organization_code(name, email, hashed_password, code):
 
         cursor.execute(
             """
-            INSERT INTO User (name, email, hashed_password, role)
-            VALUES (?, ?, ?, ?)
+            INSERT INTO User (name, email, hashed_password, role, profile_department)
+            VALUES (?, ?, ?, ?, ?)
             RETURNING id
             """,
-            (name, email, hashed_password, "admin"),
+            (name, email, hashed_password, "admin", department),
         )
         admin_id = cursor.fetchone()[0]
         cursor.execute(

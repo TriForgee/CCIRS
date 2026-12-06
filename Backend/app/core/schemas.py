@@ -20,6 +20,15 @@ DepartmentName = Literal[
     "IT Services",
     "Student Affairs",
 ]
+StudentDepartmentName = Literal[
+    "Computer Software Engineering",
+    "Computer Science",
+    "Telecommunication",
+    "Electric Engineering",
+    "Civic Engineering",
+    "NSH",
+    "Artifical Intelligent",
+]
 
 class ComplaintCreate(BaseModel):
     description: str = Field(min_length=10, max_length=500)
@@ -54,6 +63,7 @@ class CategoryPredictionResponse(BaseModel):
 class UserRegister(BaseModel):
     name: str = Field(min_length=2, max_length=100)
     student_id: str = Field(min_length=1, max_length=50)
+    department: StudentDepartmentName | None = None
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
 
@@ -114,6 +124,7 @@ class StudentComplaintUpdate(BaseModel):
 
 class AdminRegister(BaseModel):
     name: str = Field(min_length=2, max_length=100)
+    department: DepartmentName | None = None
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
     organization_code: str = Field(

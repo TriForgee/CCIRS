@@ -74,11 +74,13 @@ def test_register_login_complaint_and_authorization(isolated_database):
             json={
                 "name": "Test Student",
                 "student_id": "TEST-001",
+                "department": "Computer Science",
                 "email": "student@example.com",
                 "password": "Password123",
             },
         )
         assert registration.status_code == 200
+        assert database.get_user_by_email("student@example.com")[7] == "Computer Science"
 
         login = client.post(
             "/auth/login",
@@ -353,10 +355,12 @@ def test_admin_registration_requires_single_use_organization_code(isolated_datab
         payload = {
             "name": "Registered Admin", "email": "new-admin@example.com",
             "password": "AdminPassword123", "admin_code": "wrong-code",
+            "department": "IT Services",
         }
         assert client.post("/auth/admin/register", json=payload).status_code == 403
         payload["admin_code"] = "test-org-code"
         assert client.post("/auth/admin/register", json=payload).status_code == 200
+        assert database.get_user_by_email("new-admin@example.com")[7] == "IT Services"
         payload["email"] = "second-admin@example.com"
         assert client.post("/auth/admin/register", json=payload).status_code == 403
         login = client.post("/auth/login", json={

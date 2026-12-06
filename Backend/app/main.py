@@ -365,7 +365,8 @@ def register_user(user: UserRegister):
             user.name,
             user.student_id,
             user.email,
-            hashed_password
+            hashed_password,
+            department=user.department,
         )
 
     except DATABASE_INTEGRITY_ERRORS:
@@ -385,6 +386,7 @@ def register_admin(admin: AdminRegister):
             admin.email,
             hash_password(admin.password),
             admin.organization_code,
+            admin.department,
         )
     except DATABASE_INTEGRITY_ERRORS:
         raise HTTPException(status_code=409, detail="An account with this email already exists")

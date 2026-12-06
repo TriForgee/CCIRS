@@ -12,7 +12,10 @@ from app.core import database
 
 
 TABLES = {
-    "User": ("id", "name", "student_id", "email", "hashed_password", "role", "created_at"),
+    "User": (
+        "id", "name", "student_id", "email", "hashed_password", "role",
+        "created_at", "profile_department",
+    ),
     "OrganizationCode": ("code_hash", "created_at", "used_at", "used_by"),
     "Category": ("name",),
     "Complaint": (
@@ -35,7 +38,22 @@ def read_source(source_path: Path):
             raise RuntimeError("SQLite source has a foreign-key violation; repair it before migration")
         rows = {}
         for table, columns in TABLES.items():
-            column_list = ", ".join(f'"{column}"' for column in columns)
+            selected_columns = columns
+            if table == "User":
+                existing_columns = {
+                    row[1] for row in source.execute('PRAGMA table_info("User")')
+                }
+                if "profile_department" not in existing_columns:
+                    selected_columns = columns[:-1]
+                    column_list = ", ".join(
+                        f'"{column}"' for column in selected_columns
+                    ) + ", NULL"
+                else:
+                    column_list = ", ".join(
+                        f'"{column}"' for column in selected_columns
+                    )
+            else:
+                column_list = ", ".join(f'"{column}"' for column in selected_columns)
             rows[table] = source.execute(
                 f'SELECT {column_list} FROM "{table}"'
             ).fetchall()
@@ -77,8 +95,9 @@ def copy_rows(connection, rows):
             )
 
         cursor.executemany(
-            'INSERT INTO "User" (id, name, student_id, email, hashed_password, role, created_at) '
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            'INSERT INTO "User" '
+            '(id, name, student_id, email, hashed_password, role, created_at, profile_department) '
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             rows["User"],
         )
         cursor.executemany(
