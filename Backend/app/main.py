@@ -90,8 +90,33 @@ async def request_logging(request, call_next):
         logger.exception("%s %s failed", request.method, request.url.path)
         raise
     duration_ms = round((time.monotonic() - started) * 1000, 2)
-    logger.info("%s %s -> %s (%sms)", request.method, request.url.path, response.status_code, duration_ms)
+
+    # Security response headers
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; "
+        "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+        "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+        "img-src 'self' data: https:; "
+        "font-src 'self' data: https://cdn.jsdelivr.net; "
+        "connect-src 'self'; "
+        "object-src 'none'; "
+        "base-uri 'self'; "
+        "form-action 'self'; "
+        "frame-ancestors 'none'"
+    )
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+
+    logger.info(
+        "%s %s -> %s (%sms)",
+        request.method,
+        request.url.path,
+        response.status_code,
+        duration_ms,
+    )
     return response
+
 
 
 @app.exception_handler(RequestValidationError)
