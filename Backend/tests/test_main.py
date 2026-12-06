@@ -495,3 +495,24 @@ def test_student_cannot_view_another_students_complaint(isolated_database):
             headers={"Authorization": f"Bearer {token2}"},
         )
         assert response.status_code == 403
+
+
+
+def test_security_headers_are_present():
+    response = client.get("/health")
+
+    assert response.status_code == 200
+    assert "default-src 'self'" in response.headers["Content-Security-Policy"]
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+    assert response.headers["X-Frame-Options"] == "DENY"
+    assert response.headers["Referrer-Policy"] == "strict-origin-when-cross-origin"
+
+def test_security_headers_are_present():
+    with TestClient(app) as client:
+        response = client.get("/health")
+
+        assert response.status_code == 200
+        assert "default-src 'self'" in response.headers["Content-Security-Policy"]
+        assert response.headers["X-Content-Type-Options"] == "nosniff"
+        assert response.headers["X-Frame-Options"] == "DENY"
+        assert response.headers["Referrer-Policy"] == "strict-origin-when-cross-origin"
