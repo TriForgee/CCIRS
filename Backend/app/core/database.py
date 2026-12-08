@@ -1,5 +1,6 @@
 
 import hashlib
+from multiprocessing.dummy import connection
 import sqlite3
 import os
 from pathlib import Path
@@ -106,10 +107,21 @@ def create_tables():
             FOREIGN KEY (department) REFERENCES Department(id)
         )
     """)
+    # Revoked tokens table
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS RevokedToken (
+            jti TEXT PRIMARY KEY,
+            expires_at TEXT NOT NULL,
+            revoked_at TEXT NOT NULL
+        )
+    """)
 
+    cursor.execute("""
+        CREATE INDEX IF NOT EXISTS idx_revoked_token_expiry
+        ON RevokedToken(expires_at)
+    """)
     connection.commit()
     connection.close()
-
 
 def add_complaint(student_id, category, description):
     connection = get_connection()
@@ -119,7 +131,13 @@ def add_complaint(student_id, category, description):
 
         cursor.execute(
             """
-            INSERT INTO Complaint (student_id, category, description, created_at, updated_at)
+            INSERT INTO Complaint (
+                student_id,
+                category,
+                description,
+                created_at,
+                updated_at
+            )
             VALUES (?, ?, ?, ?, ?)
             """,
             (
@@ -140,12 +158,13 @@ def add_complaint(student_id, category, description):
 
     finally:
         connection.close()
-
+   
 
 def create_user(name, student_id, email, hashed_password, department=None):
     name = name.strip()
-    student_id = student_id.strip()
+    student_id = str(student_id).strip()
     email = email.strip().lower()
+
     connection = get_connection()
 
     try:
@@ -153,13 +172,30 @@ def create_user(name, student_id, email, hashed_password, department=None):
 
         cursor.execute(
             """
-            INSERT INTO User (name, student_id, email, hashed_password, role, department)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO User (
+                name,
+                student_id,
+                email,
+                hashed_password,
+                role,
+                department,
+                created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
-            (name, student_id, email, hashed_password, "student", department)
+            (
+                name,
+                student_id,
+                email,
+                hashed_password,
+                "student",
+                department,
+                datetime.now(timezone.utc).isoformat(),
+            )
         )
 
         connection.commit()
+        return cursor.lastrowid
 
     except Exception:
         connection.rollback()
@@ -167,7 +203,6 @@ def create_user(name, student_id, email, hashed_password, department=None):
 
     finally:
         connection.close()
-
 
 def create_admin(name, email, hashed_password, department=None):
     name = name.strip()
@@ -501,5 +536,77 @@ def get_complaint_stats():
                 for status, count in status_counts
             ],
         }
+    finally:
+        connection.close()
+
+def revoke_token(jti: str, expires_at: int):
+    if not jti:
+        raise ValueError("Token ID is required")
+
+    expiry_datetime = datetime.fromtimestamp(
+        expires_at, tz=timezone.utc
+    ).isoformat()
+
+    connection = get_connection()
+
+    try:
+        cursor = connection.cursor()
+        cursor.execute(
+            """
+            INSERT OR REPLACE INTO RevokedToken
+            (jti, expires_at, revoked_at)
+            VALUES (?, ?, ?)
+            """,
+            (
+                jti,
+                expiry_datetime,
+                datetime.now(timezone.utc).isoformat()
+            )
+        )
+        connection.commit()
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        connection.close()
+
+
+def is_token_revoked(jti: str) -> bool:
+    if not jti:
+        return False
+
+    connection = get_connection()
+
+    try:
+        cursor = connection.cursor()
+        cursor.execute(
+            "SELECT 1 FROM RevokedToken WHERE jti = ?",
+            (jti,)
+        )
+        return cursor.fetchone() is not None
+
+    finally:
+        connection.close()
+
+
+def cleanup_expired_revoked_tokens():
+    connection = get_connection()
+
+    try:
+        cursor = connection.cursor()
+        cursor.execute("""
+            DELETE FROM RevokedToken
+            WHERE julianday(expires_at) <= julianday('now')
+        """)
+        deleted_count = cursor.rowcount
+        connection.commit()
+        return deleted_count
+
+    except Exception:
+        connection.rollback()
+        raise
+
     finally:
         connection.close()

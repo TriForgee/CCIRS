@@ -1,8 +1,11 @@
 import os
 import sqlite3
 
+from dotenv import load_dotenv
 from app.core.database import create_admin, create_tables, get_user_by_email
 from app.core.security import hash_password
+
+load_dotenv()
 
 
 def main():

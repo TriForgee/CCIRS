@@ -1,5 +1,8 @@
 import os
 import sqlite3
+import hashlib
+import hmac
+import secrets
 import logging
 import time
 from contextlib import asynccontextmanager
@@ -7,8 +10,7 @@ from pathlib import Path
 from typing import Literal
 
 import jwt  # pyright: ignore[reportMissingImports]
-from fastapi import FastAPI, HTTPException, Depends, Query, status  # pyright: ignore[reportMissingImports]
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials  # pyright: ignore[reportMissingImports]
+from fastapi import FastAPI, HTTPException, Depends, Query, status, Request, Response  # pyright: ignore[reportMissingImports]
 from fastapi.middleware.cors import CORSMiddleware  # pyright: ignore[reportMissingImports]
 from fastapi.staticfiles import StaticFiles  # pyright: ignore[reportMissingImports]
 from fastapi.exceptions import RequestValidationError
@@ -41,14 +43,18 @@ from app.core.database import (
     delete_student_complaint,
     update_student_complaint,
     register_admin_with_organization_code,
+    revoke_token,
+    is_token_revoked,
+    cleanup_expired_revoked_tokens
 )
 from app.core.security import hash_password, verify_password
-from app.core.auth import create_access_token, decode_access_token
+from app.core.auth import create_access_token, decode_access_token, SECRET_KEY
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
     del application
     create_tables()
+    cleanup_expired_revoked_tokens()
     yield
 
 
@@ -71,12 +77,12 @@ cors_origins = [
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins,
-    allow_credentials=False,
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-security = HTTPBearer(auto_error=False)
+
 logger = logging.getLogger("ccirs")
 logging.basicConfig(level=os.getenv("CCIRS_LOG_LEVEL", "INFO"))
 
@@ -141,32 +147,94 @@ async def global_exception_handler(request, exc):
     return JSONResponse(status_code=500, content={"detail": "Internal server error"})
 
 
-def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(security)
-):
-    if credentials is None:
+def create_csrf_token(jti: str) -> str:
+    nonce = secrets.token_urlsafe(32)
+
+    message = f"{jti}:{nonce}".encode("utf-8")
+    signature = hmac.new(
+        SECRET_KEY.encode("utf-8"),
+        message,
+        hashlib.sha256
+    ).hexdigest()
+
+    return f"{nonce}.{signature}"
+
+
+def verify_csrf_token(request: Request, jti: str):
+    cookie_token = request.cookies.get("ccirs_csrf_token")
+    header_token = request.headers.get("X-CSRF-Token")
+
+    if not cookie_token or not header_token:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required",
-            headers={"WWW-Authenticate": "Bearer"},
+            status_code=403,
+            detail="CSRF protection failed"
         )
-    token = credentials.credentials
+
+    if not hmac.compare_digest(cookie_token, header_token):
+        raise HTTPException(
+            status_code=403,
+            detail="CSRF token mismatch"
+        )
+
+    try:
+        nonce, supplied_signature = cookie_token.rsplit(".", 1)
+    except ValueError:
+        raise HTTPException(
+            status_code=403,
+            detail="Invalid CSRF token"
+        )
+
+    message = f"{jti}:{nonce}".encode("utf-8")
+    expected_signature = hmac.new(
+        SECRET_KEY.encode("utf-8"),
+        message,
+        hashlib.sha256
+    ).hexdigest()
+
+    if not hmac.compare_digest(supplied_signature, expected_signature):
+        raise HTTPException(
+            status_code=403,
+            detail="Invalid CSRF signature"
+        )
+
+
+def get_current_user(request: Request):
+    token = request.cookies.get("ccirs_access_token")
+
+    if not token:
+        raise HTTPException(
+            status_code=401,
+            detail="Authentication required"
+        )
 
     try:
         payload = decode_access_token(token)
 
         user_id = int(payload["sub"])
         role = payload["role"]
+        jti = payload["jti"]
+
         if role not in ("student", "admin"):
-            raise ValueError("Invalid role in access token")
+            raise ValueError("Invalid role")
+
+        if not isinstance(jti, str) or not jti:
+            raise ValueError("Missing token ID")
+
+        if is_token_revoked(jti):
+            raise ValueError("Token has been revoked")
 
         db_user = get_user_by_id(user_id)
+
         if db_user is None or db_user[5] != role:
-            raise ValueError("Token does not match an active user")
+            raise ValueError("Invalid user")
+
+        if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+            verify_csrf_token(request, jti)
 
         return {
             "id": user_id,
-            "role": role
+            "role": role,
+            "jti": jti
         }
 
     except (
@@ -178,8 +246,7 @@ def get_current_user(
     ):
         raise HTTPException(
             status_code=401,
-            detail="Invalid or expired token",
-            headers={"WWW-Authenticate": "Bearer"}
+            detail="Invalid or expired token"
         )
 
 
@@ -454,9 +521,20 @@ def register_admin(admin: AdminRegister):
         raise HTTPException(status_code=403, detail="Invalid or already-used organization code")
     return {"message": "Admin registered successfully"}
 
-
 @app.post("/auth/login")
-def login_user(user: UserLogin):
+def login_user(
+    user: UserLogin,
+    request: Request,
+    response: Response
+):
+    origin = request.headers.get("origin")
+
+    if origin and origin not in cors_origins:
+        raise HTTPException(
+            status_code=403,
+            detail="Untrusted request origin"
+        )
+
     db_user = get_user_by_email(user.email)
 
     if db_user is None:
@@ -476,10 +554,97 @@ def login_user(user: UserLogin):
         "role": db_user[5]
     })
 
+    payload = decode_access_token(access_token)
+    csrf_token = create_csrf_token(payload["jti"])
+
+    secure_cookie = (
+        os.getenv("CCIRS_COOKIE_SECURE", "false").lower() == "true"
+    )
+
+    max_age = int(payload["exp"] - time.time())
+
+    response.set_cookie(
+        key="ccirs_access_token",
+        value=access_token,
+        httponly=True,
+        secure=secure_cookie,
+        samesite="lax",
+        max_age=max_age,
+        path="/"
+    )
+
+    response.set_cookie(
+        key="ccirs_csrf_token",
+        value=csrf_token,
+        httponly=False,
+        secure=secure_cookie,
+        samesite="lax",
+        max_age=max_age,
+        path="/"
+    )
+
     return {
-        "access_token": access_token,
-        "role": db_user[5],
+        "message": "Login successful",
+        "role": db_user[5]
     }
+
+@app.get("/auth/csrf")
+def get_csrf_token(
+    request: Request,
+    response: Response,
+    current_user: dict = Depends(get_current_user)
+):
+    token = request.cookies.get("ccirs_access_token")
+    payload = decode_access_token(token)
+
+    csrf_token = create_csrf_token(current_user["jti"])
+
+    secure_cookie = (
+        os.getenv("CCIRS_COOKIE_SECURE", "false").lower() == "true"
+    )
+
+    max_age = int(payload["exp"] - time.time())
+
+    response.set_cookie(
+        key="ccirs_csrf_token",
+        value=csrf_token,
+        httponly=False,
+        secure=secure_cookie,
+        samesite="lax",
+        max_age=max_age,
+        path="/"
+    )
+
+    return {"csrf_token": csrf_token}
+
+
+@app.post("/auth/logout")
+def logout_user(
+    request: Request,
+    response: Response,
+    current_user: dict = Depends(get_current_user)
+):
+    token = request.cookies.get("ccirs_access_token")
+    payload = decode_access_token(token)
+
+    revoke_token(
+        current_user["jti"],
+        int(payload["exp"])
+    )
+
+    response.delete_cookie(
+        key="ccirs_access_token",
+        path="/",
+        samesite="lax"
+    )
+
+    response.delete_cookie(
+        key="ccirs_csrf_token",
+        path="/",
+        samesite="lax"
+    )
+
+    return {"message": "Logged out successfully"}
 
 
 @app.get("/complaints/{complaint_id}")
@@ -517,4 +682,8 @@ def get_complaint(
 FRONTEND_DIR = Path(__file__).resolve().parent.parent.parent / "Frontend"
 
 if FRONTEND_DIR.is_dir():
-    app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=False), name="frontend")
+    app.mount(
+        "/",
+        StaticFiles(directory=str(FRONTEND_DIR), html=False),
+        name="frontend"
+    )

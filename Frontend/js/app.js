@@ -57,26 +57,21 @@
       return window.location.origin;
     })();
 
-  function getToken() {
-    return localStorage.getItem("ccirs_token");
-  }
+ 
+function clearSession() {
+  localStorage.removeItem("ccirs_role");
+  csrfToken = null;
+  csrfRequest = null;
+}
 
-  function setToken(token) {
-    localStorage.setItem("ccirs_token", token);
-  }
+function setRole(role) {
+  localStorage.setItem("ccirs_role", role);
+}
 
-  function clearToken() {
-    localStorage.removeItem("ccirs_token");
-    localStorage.removeItem("ccirs_role");
-  }
+function getRole() {
+  return localStorage.getItem("ccirs_role");
+}
 
-  function setRole(role) {
-    localStorage.setItem("ccirs_role", role);
-  }
-
-  function getRole() {
-    return localStorage.getItem("ccirs_role");
-  }
 
   /* ---------- Validators ---------- */
   var Patterns = {
@@ -357,66 +352,114 @@
       .replace(/'/g, "&#039;");
   }
 
-  function authHeaders(token) {
-    return token
-      ? {
-          "Content-Type": "application/json",
-          Authorization: "Bearer " + token,
-        }
-      : { "Content-Type": "application/json" };
+  
+var csrfToken = null;
+var csrfRequest = null;
+
+function ensureCsrfToken() {
+  if (csrfToken) {
+    return Promise.resolve(csrfToken);
   }
 
-  function apiFetch(path, options) {
-    var requestOptions = options ? Object.assign({}, options) : {};
-    requestOptions.headers = Object.assign(
-      {},
-      { "Content-Type": "application/json" },
-      requestOptions.headers || {},
-    );
-
-    return fetch(path, requestOptions)
+  if (!csrfRequest) {
+    csrfRequest = fetch(API_BASE + "/auth/csrf", {
+      method: "GET",
+      credentials: "include",
+    })
       .then(function (response) {
-        return response
-          .text()
-          .then(function (text) {
-            var data = null;
-            try {
-              data = text ? JSON.parse(text) : null;
-            } catch (_error) {
-              data = { detail: "The server returned an invalid response." };
-            }
-            if (
-              response.status === 401 &&
-              path.indexOf("/auth/login") === -1
-            ) {
-              clearToken();
-              var role = getRole();
-              window.setTimeout(function () {
-                window.location.href =
-                  role === "admin" ? "admin-login.html" : "login.html";
-              }, 50);
-            }
-            return {
-              ok: response.ok,
-              status: response.status,
-              data: data,
-              detail: data && data.detail,
-              json: function () {
-                return Promise.resolve(data);
-              },
-            };
-          });
+        return response.json().then(function (data) {
+          if (!response.ok || !data.csrf_token) {
+            throw new Error("Could not obtain CSRF token.");
+          }
+
+          csrfToken = data.csrf_token;
+          return csrfToken;
+        });
+      })
+      .finally(function () {
+        csrfRequest = null;
       });
   }
 
-  function initStudentDashboard() {
-    var table = document.querySelector(".data-table");
-    var token = getToken();
-    if (!token || getRole() !== "student") {
-      window.location.href = "login.html";
-      return;
-    }
-    if (!table) return;
+  return csrfRequest;
+}
+
+function apiFetch(path, options) {
+  var requestOptions = options ? Object.assign({}, options) : {};
+
+  var method = (requestOptions.method || "GET").toUpperCase();
+
+  requestOptions.headers = Object.assign(
+    {},
+    { "Content-Type": "application/json" },
+    requestOptions.headers || {}
+  );
+
+  requestOptions.credentials = "include";
+
+  var isPublicAuthRequest =
+    path.indexOf("/auth/login") !== -1 ||
+    path.indexOf("/auth/register") !== -1 ||
+    path.indexOf("/auth/admin/register") !== -1;
+
+  var isUnsafeMethod = ["POST", "PUT", "PATCH", "DELETE"].indexOf(method) !== -1;
+
+  function sendRequest() {
+    return fetch(path, requestOptions).then(function (response) {
+      return response.text().then(function (text) {
+        var data = null;
+
+        try {
+          data = text ? JSON.parse(text) : null;
+        } catch (_error) {
+          data = {
+            detail: "The server returned an invalid response.",
+          };
+        }
+
+        if (response.status === 401 && path.indexOf("/auth/login") === -1) {
+          var role = getRole();
+          clearSession();
+
+          window.setTimeout(function () {
+            window.location.href =
+              role === "admin" ? "admin-login.html" : "login.html";
+          }, 50);
+        }
+
+        return {
+          ok: response.ok,
+          status: response.status,
+          data: data,
+          detail: data && data.detail,
+          json: function () {
+            return Promise.resolve(data);
+          },
+        };
+      });
+    });
+  }
+
+  if (isUnsafeMethod && !isPublicAuthRequest) {
+    return ensureCsrfToken().then(function (token) {
+      requestOptions.headers["X-CSRF-Token"] = token;
+      return sendRequest();
+    });
+  }
+
+  return sendRequest();
+}
+
+
+ function initStudentDashboard() {
+  var table = document.querySelector(".data-table");
+
+  if (getRole() !== "student") {
+    window.location.href = "login.html";
+    return;
+  }
+
+  if (!table) return;
 
     var tbody = table.querySelector("tbody");
     var dashboardAlert = document.getElementById("dashboard-alert");
@@ -472,7 +515,7 @@
     }
 
     function handleAuthExpired() {
-      clearToken();
+      clearSession();
       window.location.href = "login.html";
     }
 
@@ -560,7 +603,7 @@
 
         apiFetch(API_BASE + "/complaints/" + currentId, {
           method: "PUT",
-          headers: authHeaders(token),
+          headers: {},
           body: JSON.stringify(body),
         })
           .then(function (response) {
@@ -641,7 +684,7 @@
 
         apiFetch(API_BASE + "/complaints/" + complaint.id, {
           method: "DELETE",
-          headers: authHeaders(token),
+          headers: {},
         })
           .then(function (response) {
             return response.json().then(function (data) {
@@ -689,7 +732,7 @@
       }
     });
 
-    apiFetch(API_BASE + "/complaints/me", { headers: authHeaders(token) })
+    apiFetch(API_BASE + "/complaints/me", { headers: {} })
       .then(function (response) {
         return response.json().then(function (data) {
           return { status: response.status, data: data };
@@ -723,12 +766,10 @@
   }
 
   function initAdminDashboard() {
-    var table = document.querySelector(".data-table");
-    var token = getToken();
-    if (!table || getRole() !== "admin" || !token) {
+    if (!table || getRole() !== "admin") {
       window.location.href = "admin-login.html";
-      return;
-    }
+    return;
+}
 
     var tbody = table.querySelector("tbody");
     var filters = document.querySelector(".filters");
@@ -778,7 +819,7 @@
 
     function handleUnauthorized(status) {
       if (status !== 401) return false;
-      clearToken();
+      clearSession();
       window.location.href = "admin-login.html";
       return true;
     }
@@ -810,7 +851,7 @@
     }
 
     function loadStats() {
-      apiFetch(API_BASE + "/admin/stats", { headers: authHeaders(token) })
+      apiFetch(API_BASE + "/admin/stats", { headers: {} })
         .then(function (response) {
           return response.json().then(function (data) {
             return { status: response.status, data: data };
@@ -975,7 +1016,7 @@
 
           apiFetch(API_BASE + "/admin/complaints/" + complaintId, {
             method: "PATCH",
-            headers: authHeaders(token),
+            headers: {},
             body: JSON.stringify(update),
           })
             .then(function (response) {
@@ -1033,7 +1074,7 @@
         API_BASE +
           "/admin/complaints" +
           (queryString ? "?" + queryString : ""),
-        { headers: authHeaders(token) },
+        { headers: {} },
       )
       .then(function (response) {
         return response.json().then(function (data) {
@@ -1156,7 +1197,6 @@
                 );
                 return;
               }
-              setToken(result.data.access_token);
               setRole(actualRole);
 
               showAlert(
@@ -1460,15 +1500,6 @@
             return;
           }
 
-          var token = getToken();
-          if (!token) {
-            showAlert(alertBox, "error", "Please log in first.");
-            setTimeout(function () {
-              window.location.href = "login.html";
-            }, 1000);
-            return;
-          }
-
           setLoading(submitButton, true, "Submitting...");
 
           var body = {
@@ -1480,7 +1511,6 @@
             method: "POST",
             headers: {
               "Content-Type": "application/json",
-              Authorization: "Bearer " + token,
             },
             body: JSON.stringify(body),
           })
@@ -1507,7 +1537,7 @@
                   "error",
                   "Session expired. Please log in again.",
                 );
-                clearToken();
+                clearSession();
                 setTimeout(function () {
                   window.location.href = "login.html";
                 }, 1200);
@@ -1539,6 +1569,32 @@
       initStudentDashboard();
     }
   }
+
+document.addEventListener("click", function (event) {
+  var logoutButton = event.target.closest("[data-ccirs-logout]");
+
+  if (!logoutButton) return;
+
+  event.preventDefault();
+  logoutButton.disabled = true;
+
+  apiFetch(API_BASE + "/auth/logout", {
+    method: "POST",
+  })
+    .then(function (result) {
+      if (result.ok) {
+        clearSession();
+        window.location.href = "../index.html";
+      } else {
+        logoutButton.disabled = false;
+        alert("Could not log out. Please try again.");
+      }
+    })
+    .catch(function () {
+      logoutButton.disabled = false;
+      alert("Could not connect to the server. Please try again.");
+    });
+});
 
   document.addEventListener("DOMContentLoaded", function () {
     initSelects();
